@@ -50,6 +50,11 @@ REQUEST_TIMEOUT = 4  # seconds
 
 PROGRESS_THROTTLE_SECONDS = 1.5
 
+# Optional extra keys a playlist entry can carry when it was downloaded with
+# the "Show/Season NN" options (see channel_download.py). Entries written
+# before these options existed simply don't have them.
+ENTRY_EXTRA_KEYS = ('channel_name', 'channel_url', 'show_name', 'season', 'season_dir')
+
 _supabase_checked = False
 _supabase_ok = False
 _last_sync_time: Dict[str, float] = {}
@@ -249,6 +254,56 @@ class HistoryReader:
                     }
         return None
 
+    def finished_elsewhere_map(self, exclude_playlist_url: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+        """Map video_id -> summary for every video that is already marked
+        'finished' somewhere in the history, EXCEPT videos that are finished
+        inside the playlist entry `exclude_playlist_url`.
+
+        Used by the channel/playlist-season options to ask "Skip / Download"
+        for a video that already exists in another playlist (or as a single
+        download). One local read answers the whole playlist, instead of one
+        read per video. Videos already finished inside the excluded playlist
+        itself are left out, so re-running a playlist never re-asks.
+        """
+        all_downloads = self._read_local()
+        own_finished = set()
+        if exclude_playlist_url:
+            for entry in all_downloads:
+                if entry.get('playlist_url') == exclude_playlist_url:
+                    own_finished.update(
+                        v.get('video_id') for v in entry.get('videos', [])
+                        if v.get('status') == 'finished' and v.get('video_id')
+                    )
+        found: Dict[str, Dict[str, Any]] = {}
+        for entry in all_downloads:
+            if exclude_playlist_url and entry.get('playlist_url') == exclude_playlist_url:
+                continue
+            video_id = entry.get('video_id')
+            if video_id and entry.get('status') == 'finished' and video_id not in found:
+                found[video_id] = {
+                    'id': entry.get('id'),
+                    'location': entry.get('location'),
+                    'playlist_title': None,
+                    'is_playlist_video': False,
+                }
+            for video in entry.get('videos', []):
+                video_id = video.get('video_id')
+                if video_id and video.get('status') == 'finished' and video_id not in found:
+                    found[video_id] = {
+                        'id': entry.get('id'),
+                        'location': video.get('location'),
+                        'playlist_title': entry.get('playlist_title'),
+                        'is_playlist_video': True,
+                    }
+        return {vid: info for vid, info in found.items() if vid not in own_finished}
+
+    def get_playlist_entry(self, playlist_url: str) -> Optional[Dict[str, Any]]:
+        """The saved history entry of a playlist (local file), or None."""
+        for entry in self._read_local():
+            if entry.get('playlist_url') == playlist_url:
+                return entry
+        return None
+
 
 class StatusManager(HistoryReader):
     def _generate_id(self) -> int:
@@ -410,6 +465,12 @@ class StatusManager(HistoryReader):
             }
             all_downloads.append(target_entry)
 
+        # Extra show/season details (only present for the "Show/Season NN"
+        # options); written on every update so they survive older entries.
+        for key in ENTRY_EXTRA_KEYS:
+            if extra_info.get(key) is not None:
+                target_entry[key] = extra_info[key]
+
         result = self._write_history(all_downloads)
         overall_status = target_entry.get('status')
         self._push_entry(
@@ -437,3 +498,50 @@ class StatusManager(HistoryReader):
         if any(s == 'error' for s in statuses):
             return 'error'
         return 'queued'
+
+    def update_playlist_fields(self, playlist_url, fields):
+        """Merge `fields` into an existing playlist entry (e.g. its final
+        status after a season finished) and push it to Supabase right away.
+        Returns the updated entry, or None if the playlist has no entry."""
+        if not playlist_url:
+            return None
+        all_downloads = self._read_local()
+        target = next(
+            (e for e in all_downloads if e.get('playlist_url') == playlist_url),
+            None,
+        )
+        if target is None:
+            return None
+        target.update(fields)
+        self._write_history(all_downloads)
+        self._push_entry(target, key=playlist_url, force=True)
+        return target
+
+    def upsert_channel_entry(self, channel_url, fields):
+        """Create or update the history entry of a whole channel download.
+
+        The entry only holds a summary (channel name, one small row per
+        playlist with its season and status) - never the videos themselves.
+        Those stay in the per-playlist entries, so this row stays small
+        enough to be pushed to Supabase often. Returns the entry.
+        """
+        if not channel_url:
+            return None
+        all_downloads = self._read_local()
+        target = next(
+            (e for e in all_downloads
+             if e.get('entry_type') == 'channel' and e.get('channel_url') == channel_url),
+            None,
+        )
+        if target is None:
+            target = {
+                'id': self._generate_id(),
+                'entry_type': 'channel',
+                'channel_url': channel_url,
+                'status': 'queued',
+            }
+            all_downloads.append(target)
+        target.update(fields)
+        self._write_history(all_downloads)
+        self._push_entry(target, key=channel_url, force=True)
+        return target

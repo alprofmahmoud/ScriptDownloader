@@ -22,6 +22,24 @@ class DownloadCore:
         self.video_title = None
         self.video_id = None
         self.total_playlist_videos = None
+        # Extra details merged into every playlist history entry (show name,
+        # season, ...). Empty for the regular options.
+        self.extra_entry_info = {}
+        # Return code of the last ydl.download() call (0 = no errors, 1 =
+        # at least one video failed even though ignoreerrors hid it).
+        # None if unknown (e.g. the cached-info path was used).
+        self.last_retcode = None
+
+    def _playlist_extra_info(self, playlist_title, playlist_index, playlist_count):
+        """The extra_info dict handed to update_status_by_url_playlist."""
+        extra = {
+            'playlist_title': playlist_title,
+            'playlist_index': playlist_index,
+            'playlist_count': playlist_count,
+            'total_playlist_videos': self.total_playlist_videos
+        }
+        extra.update(self.extra_entry_info)
+        return extra
 
     def _extract_info(self, d):
         """Extract common info from download dict"""
@@ -80,12 +98,9 @@ class DownloadCore:
                     format_id=self.format_id,
                     video_title=self.video_title,
                     video_id=self.video_id,
-                    extra_info={
-                            'playlist_title': playlist_title,
-                            'playlist_index': playlist_index,
-                            'playlist_count': playlist_count,
-                            'total_playlist_videos': self.total_playlist_videos
-                                }
+                    extra_info=self._playlist_extra_info(
+                        playlist_title, playlist_index, playlist_count
+                    )
                     )
 
         elif d['status'] == 'finished':
@@ -118,12 +133,9 @@ class DownloadCore:
                     format_id=self.format_id,
                     video_title=self.video_title,
                     video_id=self.video_id,
-                    extra_info={
-                            'playlist_title': playlist_title,
-                            'playlist_index': playlist_index,
-                            'playlist_count': playlist_count,
-                            'total_playlist_videos': self.total_playlist_videos
-                                }
+                    extra_info=self._playlist_extra_info(
+                        playlist_title, playlist_index, playlist_count
+                    )
                     )
 
     class _SilentLogger:
@@ -250,9 +262,9 @@ class DownloadCore:
                         # between the probe and the actual download (menus,
                         # user input, etc). Fall back to a fresh extraction.
                         print("Cached video info could not be reused, re-fetching before download...")
-                        ydl.download([url])
+                        self.last_retcode = ydl.download([url])
                 else:
-                    ydl.download([url])
+                    self.last_retcode = ydl.download([url])
 
         except KeyboardInterrupt:
             print("\n⏹️ Download cancelled by user!")
@@ -289,7 +301,7 @@ class DownloadCore:
                 self.download_status = 'skipped_unavailable'
             else:
                 print(f"Extractor error: {e}")
-            self.download_status = 'error'
+                self.download_status = 'error'
             self.status_manager.update_status_by_url(url,
                                                      self.download_status,
                                                      self.stored_location)

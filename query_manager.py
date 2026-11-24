@@ -76,7 +76,10 @@ class QueryManager(HistoryReader):
             if entry_status in target_statuses:
                 filtered_entry = {}
                 filtered_entry['id'] = entry.get('id')
-                if 'playlist_count' in entry:
+                if entry.get('entry_type') == 'channel':
+                    # Whole-channel record (see channel_download.py)
+                    filtered_entry['url'] = entry.get('channel_url', 'N/A')
+                elif 'playlist_count' in entry:
                     filtered_entry['playlist_url'] = entry.get('playlist_url')
                 else:
                     filtered_entry['url'] = entry.get('url', 'N/A')

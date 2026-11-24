@@ -35,6 +35,7 @@ from menus.menu import Menu
 from menus.menu_manager import MenuManager
 from menus.menu_actions import MenuActions
 from playlist_download import PlaylistOption
+from channel_download import ChannelDownloader
 from single_downloader import SingleDownloader
 from load_urls_from_file import LoadURLsFromFile
 from query_manager import QueryManager
@@ -49,13 +50,15 @@ def create_menu():
     query_by = QueryManager()
     display_query = DisplayQuery()
     subtitle_downloader = SubtitleDownloader()
+    channel_download = ChannelDownloader()
 
     actions = MenuActions(downloader,
                           query_by,
                           display_query,
                           url_loader,
                           playlist_download,
-                          subtitle_downloader
+                          subtitle_downloader,
+                          channel_download
                           )
 
     quick_menu = Menu(
@@ -105,6 +108,8 @@ def create_menu():
                 "2": "Download TV Series (Jellyfin Format)",
                 "3": "Download by User Agent",
                 "4": "Load URLs from File",
+                "5": "Download Playlist as Season (Show/Season + NFO)",
+                "6": "Download Channel (all playlists, Show/Season + NFO)",
                 "r": "Back",
                 "e": "Exit"
             },
@@ -113,6 +118,8 @@ def create_menu():
                 "2": actions.action_download_series_jellyfin,
                 "3": actions.action_download_by_user_agent,
                 "4": lambda: "switch:load_from_file",
+                "5": actions.action_download_playlist_as_season,
+                "6": actions.action_download_channel,
                 "r": actions.go_to_back,
                 "e": actions.action_exit
             }
