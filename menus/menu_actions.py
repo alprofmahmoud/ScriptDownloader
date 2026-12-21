@@ -9,7 +9,8 @@ class MenuActions:
             display_query,
             url_loader,
             playlist_download,
-            subtitle_downloader
+            subtitle_downloader,
+            channel_download=None
             ):
         self.downloader = downloader
         self.query_by = query_by
@@ -17,6 +18,7 @@ class MenuActions:
         self.url_loader = url_loader
         self.playlist_download = playlist_download
         self.subtitle_downloader = subtitle_downloader
+        self.channel_download = channel_download
         self.format_obj = FormatsManager()
 
     def action_show_format(self):
@@ -91,6 +93,16 @@ class MenuActions:
     def action_download_series_jellyfin(self):
         print("Download TV Series (Jellyfin Format)")
         self.playlist_download.download_series_jellyfin()
+        return None
+
+    def action_download_playlist_as_season(self):
+        print("Download Playlist as Season (Show/Season + NFO)")
+        self.channel_download.download_playlist_as_season()
+        return None
+
+    def action_download_channel(self):
+        print("Download Channel (all playlists, Show/Season + NFO)")
+        self.channel_download.download_channel()
         return None
 
     def action_download_by_user_agent(self):
