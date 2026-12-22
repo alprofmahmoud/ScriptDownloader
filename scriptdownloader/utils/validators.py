@@ -6,13 +6,13 @@ from typing import Optional
 
 from ..constants import URL_SCHEMES
 from ..errors import InputError
-from ..cli.prompts import Prompter
+from ..prompts import Prompter
 
 QUIT_WORDS = ("q", "quit", "exit")
 
 
 def is_valid_url_format(url: Optional[str]) -> bool:
-    return bool(url) and url.startswith(URL_SCHEMES)
+    return url is not None and url.startswith(URL_SCHEMES)
 
 
 def prompt_for_url(prompter: Prompter, allow_quit: bool = True, max_attempts: int = 3) -> Optional[str]:

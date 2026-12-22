@@ -21,9 +21,17 @@ from typing import Any, Dict, List, Optional
 
 from filelock import FileLock
 
+from ..errors import HistoryError
 from .supabase import SupabaseClient
 
 Entry = Dict[str, Any]
+
+
+def _merge_by_id(local: List[Entry], cloud_rows: List[Dict[str, Any]]) -> List[Entry]:
+    """Local and cloud entries together, ordered by id; the cloud wins on conflicts."""
+    merged = {entry.get("id"): entry for entry in local}
+    merged.update({row.get("id"): row.get("payload", {}) for row in cloud_rows})
+    return sorted(merged.values(), key=lambda entry: entry.get("id") or 0)
 
 
 class HistoryRepository:
@@ -37,18 +45,25 @@ class HistoryRepository:
 
     # ------------------------------------------------------------------ local
     def read_local(self) -> List[Entry]:
+        """Entries of the local file.
+
+        Raises :class:`HistoryError` when the file cannot be read: returning an
+        empty list would make the next write wipe the whole history.
+        """
         if not self._file.exists():
             return []
         try:
             with self._file.open("r", encoding="utf-8") as handle:
                 data = json.load(handle)
-        except json.JSONDecodeError:
+        except ValueError:  # invalid JSON or invalid UTF-8
             self._quarantine_corrupt_file()
             return []
         except OSError as exc:
-            print(f"Error reading history file: {exc}")
+            raise HistoryError(f"Cannot read the history file {self._file}: {exc}") from exc
+        if not isinstance(data, list):
+            self._quarantine_corrupt_file()
             return []
-        return data if isinstance(data, list) else []
+        return data
 
     def write_local(self, data: List[Entry]) -> bool:
         tmp = self._file.with_name(self._file.name + ".tmp")
@@ -81,11 +96,12 @@ class HistoryRepository:
 
     # ------------------------------------------------------------ cloud-aware
     def read_all(self) -> List[Entry]:
-        """Cloud first; fall back to the local file when offline or the cloud is empty."""
-        rows = self._cloud.select_all()
-        if not rows:
-            return self.read_local()
-        return [row["payload"] for row in rows]
+        """Cloud and local entries merged (cloud wins); local only when offline.
+
+        Entries that have not reached the cloud yet are kept, so they can never
+        be dropped by a delete or have their id handed out again.
+        """
+        return _merge_by_id(self.read_local(), self._cloud.select_all() or [])
 
     def write_all(self, data: List[Entry]) -> bool:
         """Write the local file. Cloud sync is separate (see :meth:`push`)."""
@@ -109,17 +125,14 @@ class HistoryRepository:
             return False
 
         local = self.read_local()
-        local_by_id = {entry.get("id"): entry for entry in local}
-        cloud_by_id = {row.get("id"): row.get("payload", {}) for row in cloud_rows}
+        cloud_ids = {row.get("id") for row in cloud_rows}
 
         self._backup_local()
-        merged = dict(local_by_id)
-        merged.update(cloud_by_id)
-        self.write_local(list(merged.values()))
+        self.write_local(_merge_by_id(local, cloud_rows))
 
-        for entry_id, entry in local_by_id.items():
-            if entry_id not in cloud_by_id:
-                self._cloud.upsert(entry_id, entry, force=True)
+        for entry in local:
+            if entry.get("id") not in cloud_ids:
+                self._cloud.upsert(entry.get("id"), entry, force=True)
         return True
 
     # ---------------------------------------------------------------- lookups

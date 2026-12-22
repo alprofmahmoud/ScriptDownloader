@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Mapping, Optional, Set, Tuple
 
 from ..cli.model import Command
 
@@ -48,7 +48,7 @@ class Feature:
 
     def __post_init__(self) -> None:
         # Fail at import time, not when a user first runs the command.
-        declared = {(command.name, None) for command in self.commands if not command.is_group}
+        declared: Set[HandlerKey] = {(command.name, None) for command in self.commands if not command.is_group}
         for command in self.commands:
             declared.update((command.name, sub.name) for sub in command.subcommands)
             if command.is_group and command.default:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ..cli.prompts import Prompter
+from ..prompts import Prompter
 from ..constants import CHANNEL_ENTRY_TYPE, Status
 from ..errors import InputError
 from ..history.query_manager import QueryManager

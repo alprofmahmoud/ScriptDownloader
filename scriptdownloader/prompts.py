@@ -14,7 +14,7 @@ import os
 from contextlib import contextmanager
 from typing import Callable, Iterator, List, Mapping, Optional, Sequence
 
-from ..errors import InputError, UserCancelled
+from .errors import InputError, UserCancelled
 
 Completer = Callable[[str], List[str]]
 
@@ -140,7 +140,7 @@ class Prompter:
                 value = int(raw)
             except ValueError:
                 if not self.interactive:
-                    raise InputError(f"{label} must be a whole number, got {raw!r}.")
+                    raise InputError(f"{label} must be a whole number, got {raw!r}.") from None
                 print("❌ Please enter a whole number.")
                 continue
             if minimum is not None and value < minimum:

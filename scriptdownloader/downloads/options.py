@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -36,6 +37,13 @@ def escape_template(text: str) -> str:
     return text.replace("%", "%%")
 
 
+def clean_title(title: str) -> str:
+    """The title as yt-dlp will see it after :data:`TITLE_CLEANUP_RULES`."""
+    for pattern, replacement in TITLE_CLEANUP_RULES:
+        title = re.sub(pattern, replacement, title)
+    return title
+
+
 def upload_date_to_epoch(upload_date: Optional[str]) -> int:
     """Convert yt-dlp's ``YYYYMMDD`` to epoch seconds, or *now* if missing/invalid."""
     if upload_date:
@@ -67,7 +75,7 @@ def resolve_outtmpl(
     if not video_info:
         return default_template
 
-    title = video_info.get("title") or "NA"
+    title = clean_title(video_info.get("title") or "NA")
     video_id = video_info.get("id") or "NA"
     ext = video_info.get("ext") or "mp4"
     if not os.path.exists(os.path.join(location, f"{title} _ {video_id}.{ext}")):

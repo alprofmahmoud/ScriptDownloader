@@ -29,14 +29,15 @@ def split_range(start: float, end: float, rules: SplitRules) -> List[Tuple[float
     if end - start <= rules.max_min * 60:
         return [(start, end)]
     step = rules.chunk_min * 60
-    pieces, cursor = [], start
+    pieces: List[Tuple[float, float]] = []
+    cursor = start
     while cursor < end:
-        pieces.append([cursor, min(cursor + step, end)])
+        pieces.append((cursor, min(cursor + step, end)))
         cursor += step
     if len(pieces) > 1 and pieces[-1][1] - pieces[-1][0] < rules.tail_min * 60:
-        tail = pieces.pop()
-        pieces[-1][1] = tail[1]
-    return [tuple(piece) for piece in pieces]
+        _tail_start, tail_end = pieces.pop()
+        pieces[-1] = (pieces[-1][0], tail_end)
+    return pieces
 
 
 def _chapter_ranges(chapters: Optional[Sequence[Dict[str, Any]]]) -> List[Tuple[float, float, str]]:

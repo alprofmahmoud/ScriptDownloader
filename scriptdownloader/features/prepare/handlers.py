@@ -53,6 +53,11 @@ def _manage_rules(app: "App", args: argparse.Namespace) -> bool:
     return True
 
 
+def _or_default(value, default):
+    """``value`` unless the flag was not given; an explicit ``0`` must reach validation."""
+    return default if value is None else value
+
+
 def _config(app: "App", args: argparse.Namespace, url: str, rules) -> PrepareConfig:
     course_id = args.course_id or app.prompter.ask("Course ID (e.g. L3-Missing)")
     try:
@@ -70,18 +75,18 @@ def _config(app: "App", args: argparse.Namespace, url: str, rules) -> PrepareCon
             auto_ok=args.auto,
             force=args.force,
             only=parse_number_set(args.only) if args.only else frozenset(),
-            block_seconds=args.block_seconds or 20,
+            block_seconds=_or_default(args.block_seconds, 20),
             split=SplitRules(
-                args.chunk_min or defaults.chunk_min,
-                args.max_chunk_min or defaults.max_min,
-                defaults.tail_min if args.min_tail_min is None else args.min_tail_min,
+                _or_default(args.chunk_min, defaults.chunk_min),
+                _or_default(args.max_chunk_min, defaults.max_min),
+                _or_default(args.min_tail_min, defaults.tail_min),
             ),
             network=NetworkOptions(
                 args.cookies,
                 args.cookies_from_browser,
-                net.sleep_requests if args.sleep_requests is None else args.sleep_requests,
-                args.sleep_interval or net.sleep_interval,
-                args.max_sleep_interval or net.max_sleep_interval,
+                _or_default(args.sleep_requests, net.sleep_requests),
+                _or_default(args.sleep_interval, net.sleep_interval),
+                _or_default(args.max_sleep_interval, net.max_sleep_interval),
             ),
             naming=rules,
         )

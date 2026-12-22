@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional, Tuple
 
-from ..cli.prompts import Prompter
+from ..prompts import Prompter
 from ..errors import InputError
 
 

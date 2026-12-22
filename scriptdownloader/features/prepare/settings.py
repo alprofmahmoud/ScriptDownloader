@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import FrozenSet, Optional
+from typing import FrozenSet, Optional, Set
 
 from .naming import NamingRules
 
@@ -56,7 +56,7 @@ class PrepareConfig:
 
 def parse_number_set(text: str) -> FrozenSet[int]:
     """``"3,5-7"`` -> ``{3, 5, 6, 7}``. Raises ``ValueError`` on anything else."""
-    numbers = set()
+    numbers: Set[int] = set()
     for part in text.replace(" ", "").split(","):
         if not part:
             continue

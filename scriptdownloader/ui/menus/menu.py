@@ -39,7 +39,10 @@ class Menu:
     def run(self) -> Optional[str]:
         """Show the menu, run the chosen action and return its navigation result."""
         self.display()
-        choice = input("Select an option: ").strip()
+        try:
+            choice = input("Select an option: ").strip()
+        except EOFError:
+            return "exit"
         action = self.actions.get(choice) if choice in self.options else None
         if action is None:
             print("❌ Invalid option! Please try again.")

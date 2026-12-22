@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from ..constants import CHANNEL_ENTRY_TYPE, Status
 from .repository import Entry, HistoryRepository
@@ -102,7 +102,7 @@ class QueryManager:
         answers a whole playlist (instead of one read per video).
         """
         entries = self._repo.read_local()
-        own_finished = set()
+        own_finished: Set[str] = set()
         if exclude_playlist_url:
             for entry in entries:
                 if entry.get("playlist_url") == exclude_playlist_url:

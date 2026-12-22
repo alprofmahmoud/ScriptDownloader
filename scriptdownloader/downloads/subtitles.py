@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Tuple
 
 import yt_dlp
 
-from ..cli.prompts import Prompter
+from ..prompts import Prompter
 from ..errors import InputError
 from ..utils.locations import LocationsManager
 from ..utils.validators import resolve_url
@@ -73,7 +73,7 @@ class SubtitleDownloader:
         options = {
             "skip_download": True,
             "writesubtitles": not is_auto,
-            "writeautomaticsubtitles": is_auto,
+            "writeautomaticsub": is_auto,
             "subtitleslangs": [code],
             # 'best' lets yt-dlp pick the best subtitle format the site offers.
             "subtitlesformat": "best",

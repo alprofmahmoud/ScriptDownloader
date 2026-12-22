@@ -9,9 +9,9 @@ import pytest
 from scriptdownloader.app import App
 from scriptdownloader.cli import handlers as cli_handlers
 from scriptdownloader.cli.args import namespace_for
-from scriptdownloader.cli.model import Command, Option, Positional
+from scriptdownloader.cli.model import Command
 from scriptdownloader.cli.parser import build_parser
-from scriptdownloader.cli.prompts import Prompter
+from scriptdownloader.prompts import Prompter
 from scriptdownloader.cli.spec import COMMANDS, CORE_COMMANDS, walk
 from scriptdownloader.features import FEATURES, feature_commands, feature_handlers, feature_menu_entries
 from scriptdownloader.features.base import Feature, MenuEntry

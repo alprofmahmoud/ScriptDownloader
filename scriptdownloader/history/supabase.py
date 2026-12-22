@@ -18,6 +18,8 @@ class SupabaseClient:
     TABLE = "download_history"
     #: After a failed push, skip non-essential pushes for this long.
     FAILURE_BACKOFF_SECONDS = 30.0
+    #: Supabase returns at most this many rows per request by default.
+    PAGE_SIZE = 1000
 
     def __init__(
         self,
@@ -76,17 +78,22 @@ class SupabaseClient:
         """
         if not self._ready():
             return None
+        rows: List[Dict[str, Any]] = []
         try:
-            response = self._session.get(
-                self._endpoint("?select=id,payload&order=id.asc"),
-                headers=self._headers(),
-                timeout=self._timeout,
-            )
-            response.raise_for_status()
-            return response.json()
+            while True:
+                page = self._select_page(offset=len(rows))
+                rows.extend(page)
+                if len(page) < self.PAGE_SIZE:
+                    return rows
         except Exception as exc:  # noqa: BLE001 - any failure means "offline"
             self._notify(f"Could not read history from Supabase ({exc}) — using the local copy.")
             return None
+
+    def _select_page(self, offset: int) -> List[Dict[str, Any]]:
+        query = f"?select=id,payload&order=id.asc&limit={self.PAGE_SIZE}&offset={offset}"
+        response = self._session.get(self._endpoint(query), headers=self._headers(), timeout=self._timeout)
+        response.raise_for_status()
+        return response.json()
 
     def upsert(self, entry_id: Any, payload: Dict[str, Any], *, force: bool = True) -> bool:
         """Insert or update one row.

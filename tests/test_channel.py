@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scriptdownloader.cli.prompts import Prompter
+from scriptdownloader.prompts import Prompter
 from scriptdownloader.constants import Status
 from scriptdownloader.downloads.models import DownloadChoices, DownloadPreferences
 from scriptdownloader.errors import InputError

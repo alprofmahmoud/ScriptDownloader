@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import List, Optional
 
-from ..cli.prompts import Prompter, path_completer
+from ..prompts import Prompter, path_completer
 from ..errors import InputError
 
 

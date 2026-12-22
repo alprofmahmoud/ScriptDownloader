@@ -18,7 +18,7 @@ from ..errors import InputError
 from ..features import feature_handlers
 from ..features.base import Handler, HandlerKey
 from .args import preferences_from_args
-from .prompts import Prompter
+from ..prompts import Prompter
 
 STATUS_FILTERS = {
     "incomplete": Status.INCOMPLETE,
@@ -31,8 +31,7 @@ STATUS_FILTERS = {
 
 # ------------------------------------------------------------------- downloads
 def _get(app: App, args: argparse.Namespace) -> bool:
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     return app.single.download(args.url, preferences_from_args(args))
 
 
@@ -45,14 +44,12 @@ def _subs(app: App, args: argparse.Namespace) -> bool:
 
 
 def _playlist(app: App, args: argparse.Namespace) -> bool:
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     return app.playlists.download(args.url, preferences_from_args(args), start=args.start, end=args.end)
 
 
 def _series(app: App, args: argparse.Namespace) -> bool:
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     return app.playlists.download_series(
         args.url, preferences_from_args(args),
         year=args.year, season=args.season, start=args.start, end=args.end,
@@ -60,8 +57,7 @@ def _series(app: App, args: argparse.Namespace) -> bool:
 
 
 def _batch(app: App, args: argparse.Namespace) -> bool:
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     queue_file = Path(args.file).expanduser() if args.file else app.settings.pending_urls_file
     return app.batch.run(
         queue_file, preferences_from_args(args), ask_each=args.ask_each, list_formats=args.list_formats
@@ -87,8 +83,7 @@ def _history_list(app: App, args: argparse.Namespace) -> bool:
 
 
 def _history_redo(app: App, args: argparse.Namespace) -> bool:
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     return app.single.redownload(args.id)
 
 
@@ -124,8 +119,7 @@ def _history_export(app: App, args: argparse.Namespace) -> bool:
 def _menu(app: App, args: argparse.Namespace) -> bool:
     from ..ui.menus.builder import MenuBuilder
 
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     MenuBuilder(app).build().run()
     return True
 

@@ -498,7 +498,7 @@ scriptdownloader/
 ├── downloads/    single, playlist/series, subtitles, batch, yt-dlp options and the download core
 ├── history/      Supabase client, local+cloud repository, status recording, queries
 ├── ui/           colours, tables and boxes, pager, classic menus
-├── utils/        validators, quality presets, saved folders
+├── utils/        validators, quality presets, saved folders, file-name rules
 ├── app.py        composition root (wires everything together, lazily)
 └── config.py     settings and file layout
 ```
