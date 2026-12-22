@@ -430,8 +430,10 @@ _sdv() {{
     typeset -A opt_args
 
     _arguments -C \\
-        '(- : *){{-h,--help}}[Show help and exit]' \\
-        '(- : *){{-V,--version}}[Show the version and exit]' \\
+        '(- : *)-h[Show help and exit]' \\
+        '(- : *)--help[Show help and exit]' \\
+        '(- : *)-V[Show the version and exit]' \\
+        '(- : *)--version[Show the version and exit]' \\
         '1: :->command' \\
         '*:: :->args' && ret=0
 
