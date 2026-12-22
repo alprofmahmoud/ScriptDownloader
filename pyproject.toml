@@ -7,6 +7,7 @@ name = "scriptdownloader"
 dynamic = ["version"]
 description = "A yt-dlp based video downloader CLI with tab completion, synced history and a built-in doctor."
 readme = "README.md"
+license = { text = "MIT"  }
 requires-python = ">=3.9"
 dependencies = [
     "yt-dlp",

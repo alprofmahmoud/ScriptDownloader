@@ -520,6 +520,10 @@ For the architecture, data model, design decisions and known limitations, read [
 | A download keeps failing | Update yt-dlp (`pip install -U yt-dlp` inside the virtualenv); sites change often. Try `-A` for sites that block desktop clients. |
 | Weird error | Re-run with `--debug` for the full traceback. |
 
+## License
+
+Released under the [MIT License](LICENSE).
+
 ## Acknowledgements
 
 Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). Please download only content you have the right to download.
