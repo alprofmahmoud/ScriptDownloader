@@ -15,7 +15,7 @@ from typing import Callable, List, Optional
 
 from .. import __version__
 from ..config import Settings
-from . import completion, setup
+from . import setup
 from .spec import spec_fingerprint
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -219,11 +219,11 @@ def run(args, settings: Settings) -> int:
     render(checks)
 
     if args.fix:
-        fixable = [check for check in checks if check.fix and check.status != OK]
-        if fixable:
+        fixes = [check.fix for check in checks if check.fix and check.status != OK]
+        if fixes:
             print("\nApplying fixes:")
-            for check in fixable:
-                print(f"  ✔ {check.fix()}")
+            for fix in fixes:
+                print(f"  ✔ {fix()}")
             print("\nRe-checking:\n")
             checks = collect(settings, args.offline, home)
             render(checks)

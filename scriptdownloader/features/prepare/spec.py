@@ -7,7 +7,8 @@ from typing import Tuple
 from ...cli.model import CHOICE, FILE, INT, LOCATION, TEXT, URL, Command, Option, Positional
 from .naming import CASES, DEFAULT_CHUNK_TEMPLATE, DEFAULT_LAYOUT_TEMPLATE, DEFAULT_VIDEO_TEMPLATE, PREFIXES
 
-_FLOAT = {"kind": TEXT, "type": float}
+def _float_option(flag: str, help: str, metavar: str) -> Option:
+    return Option((flag,), help, metavar=metavar, kind=TEXT, type=float)
 
 _SOURCE_OPTIONS: Tuple[Option, ...] = (
     Option(("--course-id",), "Course ID, keeps its capitalisation in names, e.g. L3-Missing (asked if omitted)", metavar="ID", kind=TEXT),
@@ -20,17 +21,17 @@ _SOURCE_OPTIONS: Tuple[Option, ...] = (
 )
 
 _SPLIT_OPTIONS: Tuple[Option, ...] = (
-    Option(("--chunk-min",), "Piece length in minutes when a range must be cut (default: 10)", metavar="MIN", **_FLOAT),
-    Option(("--max-chunk-min",), "Ranges up to this many minutes stay whole (default: 20)", metavar="MIN", **_FLOAT),
-    Option(("--min-tail-min",), "A shorter leftover merges into the previous piece (default: 5)", metavar="MIN", **_FLOAT),
+    _float_option("--chunk-min", "Piece length in minutes when a range must be cut (default: 10)", "MIN"),
+    _float_option("--max-chunk-min", "Ranges up to this many minutes stay whole (default: 20)", "MIN"),
+    _float_option("--min-tail-min", "A shorter leftover merges into the previous piece (default: 5)", "MIN"),
 )
 
 _NETWORK_OPTIONS: Tuple[Option, ...] = (
     Option(("--cookies",), "Netscape cookies.txt (fixes the 'not a bot' error)", metavar="FILE", kind=FILE),
     Option(("--cookies-from-browser",), "Read cookies from a browser: firefox, chrome, or chrome:Profile", metavar="BROWSER", kind=TEXT),
-    Option(("--sleep-requests",), "Seconds between YouTube requests (default: 1)", metavar="SEC", **_FLOAT),
-    Option(("--sleep-interval",), "Minimum seconds between videos (default: off)", metavar="SEC", **_FLOAT),
-    Option(("--max-sleep-interval",), "Maximum seconds between videos", metavar="SEC", **_FLOAT),
+    _float_option("--sleep-requests", "Seconds between YouTube requests (default: 1)", "SEC"),
+    _float_option("--sleep-interval", "Minimum seconds between videos (default: off)", "SEC"),
+    _float_option("--max-sleep-interval", "Maximum seconds between videos", "SEC"),
 )
 
 _NAMING_OPTIONS: Tuple[Option, ...] = (

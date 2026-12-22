@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from functools import partial
 from typing import Callable, Dict, Optional
 
 from ...app import App
@@ -141,7 +142,7 @@ class MenuBuilder:
         }
         for number, entry in enumerate(feature_menu_entries("other"), start=len(options) + 1):
             options[str(number)] = entry.label
-            actions[str(number)] = _announce(entry.label, lambda entry=entry: entry.action(a))
+            actions[str(number)] = _announce(entry.label, partial(entry.action, a))
         options.update({"r": "Back", "e": "Exit"})
         actions.update({"r": lambda: "back", "e": _exit_program})
         return Menu("Other Options", options, actions)

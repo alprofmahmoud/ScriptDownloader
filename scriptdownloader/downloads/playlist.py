@@ -9,12 +9,13 @@ from typing import Optional
 
 import yt_dlp
 
-from ..cli.prompts import Prompter
+from ..prompts import Prompter
 from ..constants import Status
 from ..errors import InputError
 from ..history.query_manager import QueryManager
 from ..ui.display import DisplayQuery
 from ..ui.status_box import show_history_box
+from ..utils.filenames import strip_invalid_chars
 from ..utils.validators import resolve_url
 from .choices import ChoiceResolver
 from .core import DownloadCore
@@ -22,12 +23,11 @@ from .models import DownloadChoices, DownloadJob, DownloadPreferences
 from .options import DEFAULT_FILENAME_TEMPLATE, build_ydl_options, escape_template
 from .ranges import resolve_range
 
-_INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*]')
 
 
 def sanitize_for_filesystem(name: str) -> str:
     """Strip characters that are invalid in folder/file names on common filesystems."""
-    return _INVALID_FILENAME_CHARS.sub("", name).strip()
+    return strip_invalid_chars(name).strip()
 
 
 @dataclass(frozen=True)

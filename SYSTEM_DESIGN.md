@@ -95,7 +95,7 @@ flowchart TB
         pager[pager.py]
         menus[menus/]
     end
-    utils[utils/ — validators, formats, locations]
+    utils[utils/ — validators, formats, locations, filenames]
 
     main --> parser --> spec
     main --> handlers --> app
@@ -111,7 +111,7 @@ flowchart TB
     choices --> utils
 ```
 
-The rule is **dependencies point downwards**: `cli` knows `app`, `app` wires `downloads` + `history` + `ui`, `downloads` use `history` and `utils`, and nothing below `cli` imports from it except the small, dependency-free `cli.prompts` module (used as the prompt abstraction by `utils` and `downloads`).
+The rule is **dependencies point downwards**: `cli` knows `app`, `app` wires `downloads` + `history` + `ui`, `downloads` use `history` and `utils`, and nothing below `cli` imports from it except the dependency-free `cli.model` and `cli.args`. The prompt abstraction lives in `scriptdownloader.prompts`, outside `cli`.
 
 ### 3.2 Module map
 
@@ -124,7 +124,7 @@ The rule is **dependencies point downwards**: `cli` knows `app`, `app` wires `do
 | `cli/spec.py` | **Single source of truth** for commands, options, descriptions, value kinds | menu text + scattered `input()` |
 | `cli/parser.py` | argparse parser generated from the spec | — |
 | `cli/completion.py` | Bash/Zsh/Fish script generators from the spec | — |
-| `cli/prompts.py` | `Prompter`: ask / choice / int / confirm, Tab completion, non-interactive mode | `Menu` selection boxes, raw `input()` |
+| `prompts.py` | `Prompter`: ask / choice / int / confirm, Tab completion, non-interactive mode | `Menu` selection boxes, raw `input()` |
 | `cli/handlers.py` | Parsed args → `App` calls → exit code | `MenuActions` |
 | `cli/doctor.py`, `cli/setup.py` | Health check; launcher + PATH + completion install/uninstall | `install.sh` + `.install_state.json` |
 | `downloads/core.py` | `DownloadCore.run(job)`: runs yt-dlp, classifies the outcome, records progress via `ProgressRecorder` | `download_core.py` |
@@ -143,7 +143,7 @@ The rule is **dependencies point downwards**: `cli` knows `app`, `app` wires `do
 | `cli/model.py`, `cli/args.py` | Command-description vocabulary; argument → object helpers (split out to keep features free of import cycles) | — |
 | `features/` | Optional, pluggable capabilities: `channel/` (`sdv season`, `sdv channel`, NFO files) and `prepare/` (`sdv prepare`) — see [SYSTEM_DESIGN_FEATURES.md](SYSTEM_DESIGN_FEATURES.md) | `channel_download.py`, `nfo_writer.py`, `utils/series_utils.py` (merged branch) and the standalone `yt_prepare` |
 | `downloads/ranges.py` | The playlist range prompt shared by `sdv playlist`, `sdv series` and `sdv season` | duplicated prompts |
-| `utils/*` | URL validation, quality presets, saved folders | `utils/*` |
+| `utils/*` | URL validation, quality presets, saved folders, file-name characters | `utils/*` |
 
 ### 3.3 Composition and dependency injection
 
@@ -449,7 +449,7 @@ flowchart LR
 ```
 
 - **Local is always written** so the tool works offline and the history survives cloud problems.
-- **Read path.** Per-tick reads (`update_status_by_url`) and the duplicate check read the **local** file; listing/lookups for the user read **cloud first**, then fall back. A session-start sync keeps them consistent.
+- **Read path.** Per-tick reads (`update_status_by_url`) and the duplicate check read the **local** file; listing/lookups for the user read the cloud **merged with the local file** (the cloud wins on id conflicts, so entries not yet pushed are never dropped), and the local file alone when offline. The cloud is read in pages of 1000 rows. A local file that cannot be read raises `HistoryError` instead of counting as empty. A session-start sync keeps them consistent.
 - **Backpressure.** `downloading` pushes are limited to one per 1.5 s per item. After any failed push, non-essential pushes pause for 30 s so a dead connection costs one timeout, not one per progress tick. Terminal states and creations always try.
 - **Merge rule.** Cloud wins on id conflict (it is the shared copy); local-only entries are pushed. A `.bak` is taken first.
 - **Delete** removes locally *and* remotely; otherwise the row would be resurrected by the next cloud read.

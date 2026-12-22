@@ -24,9 +24,11 @@ def show_downloader(app: "App") -> "ShowDownloader":
 def _show_options(args: argparse.Namespace):
     from .downloader import ShowOptions
 
-    if getattr(args, "specials", False) and getattr(args, "no_specials", False):
+    wanted = getattr(args, "specials", False)
+    unwanted = getattr(args, "no_specials", False)
+    if wanted and unwanted:
         raise InputError("Use either --specials or --no-specials, not both.")
-    specials = True if getattr(args, "specials", False) else False if getattr(args, "no_specials", False) else None
+    specials = wanted if wanted or unwanted else None
     return ShowOptions(
         show_name=args.show_name,
         duplicates=args.duplicates or DUPLICATES_ASK,
@@ -37,14 +39,12 @@ def _show_options(args: argparse.Namespace):
 
 
 def season(app: "App", args: argparse.Namespace) -> bool:
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     return show_downloader(app).download_season(args.url, preferences_from_args(args), _show_options(args))
 
 
 def channel(app: "App", args: argparse.Namespace) -> bool:
-    app.begin_session()
-    app.warn_if_ffmpeg_missing()
+    app.begin_download_session()
     return show_downloader(app).download_channel(args.url, preferences_from_args(args), _show_options(args))
 
 

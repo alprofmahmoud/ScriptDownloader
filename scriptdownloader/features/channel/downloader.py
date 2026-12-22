@@ -18,11 +18,11 @@ channel itself gets one summary entry.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from ...cli.prompts import Prompter
+from ...prompts import Prompter
 from ...constants import Status
 from ...downloads.choices import ChoiceResolver
 from ...downloads.core import DownloadCore
@@ -40,6 +40,7 @@ from .modes import DUPLICATES_ASK, DUPLICATES_DOWNLOAD, DUPLICATES_SKIP
 
 SPECIALS_SEASON = 0
 SPECIALS_TITLE = "Specials"
+
 
 @dataclass(frozen=True)
 class ShowOptions:
@@ -72,6 +73,39 @@ class SeasonPlan:
     specials: bool = False
     allowed_ids: Optional[Set[str]] = None
     total_videos: Optional[int] = None
+
+
+@dataclass
+class PlaylistSnapshot:
+    """One playlist of the channel as it was read."""
+
+    id: str
+    title: str
+    url: str
+    entries: List[Info]
+    readable: bool
+    season: int = 0
+
+
+@dataclass(frozen=True)
+class Specials:
+    """Uploads that are in no playlist."""
+
+    url: str
+    entries: List[Info]
+    ids: Set[str]
+
+
+@dataclass
+class SeasonRow:
+    """One line of the channel's history entry; field names are the stored keys."""
+
+    playlist_id: Optional[str]
+    playlist_url: str
+    title: str
+    season: int
+    total_videos: int
+    status: str
 
 
 @dataclass(frozen=True)
@@ -248,7 +282,7 @@ class ShowDownloader:
         playlist_url = su.canonical_playlist_url(url)
         info = self._read(playlist_url)
         entries = usable_entries(info)
-        if not entries:
+        if info is None or not entries:
             raise InputError("Could not read any videos from this URL. Is it a playlist link?")
 
         playlist_title = info.get("title") or info.get("id") or "Playlist"
@@ -282,7 +316,7 @@ class ShowDownloader:
                 "This is not a channel link. Use a link like youtube.com/@name, /channel/ID, /c/name or /user/name."
             )
 
-        info = self._read(su.channel_tab_url(url, "playlists"))
+        info = self._read(f"{channel_url}/playlists")
         if not info:
             raise InputError("Could not read the channel's playlists tab.")
         channel_id = info.get("channel_id") or info.get("uploader_id")
@@ -296,12 +330,12 @@ class ShowDownloader:
             print(f"Reading playlist {number}/{len(playlists)}: {title}")
             playlist_url = f"https://www.youtube.com/playlist?list={playlist_id}"
             playlist_info = self._read(playlist_url)
-            data.append({
-                "id": playlist_id, "title": title, "url": playlist_url,
-                "entries": usable_entries(playlist_info), "readable": playlist_info is not None,
-            })
+            data.append(PlaylistSnapshot(
+                id=playlist_id, title=title, url=playlist_url,
+                entries=usable_entries(playlist_info), readable=playlist_info is not None,
+            ))
 
-        if all(item["readable"] for item in data):
+        if all(item.readable for item in data):
             specials = self._find_specials(url, data, options.specials)
         else:
             # An unreadable playlist would make its own videos look like "in no playlist"
@@ -316,13 +350,13 @@ class ShowDownloader:
 
         store = su.SeasonStore(show.directory)
         for item in data:
-            item["season"] = store.season_for(item["id"])
+            item.season = store.season_for(item.id)
 
         print(f"\n{show.directory.name}/")
         for item in data:
-            print(f"  Season {item['season']:02d}: {item['title']} ({len(item['entries'])} videos)")
+            print(f"  Season {item.season:02d}: {item.title} ({len(item.entries)} videos)")
         if specials:
-            print(f"  Season {SPECIALS_SEASON:02d}: {SPECIALS_TITLE} ({len(specials['ids'])} videos)")
+            print(f"  Season {SPECIALS_SEASON:02d}: {SPECIALS_TITLE} ({len(specials.ids)} videos)")
         if not self._prompter.confirm("Start the channel download?", default=True):
             print("Cancelled.")
             return False
@@ -330,16 +364,17 @@ class ShowDownloader:
         return self._run_channel(base_options, choices.location, show, channel_id, data, specials, options.duplicates)
 
     def _find_specials(
-        self, url: str, data: List[Dict[str, Any]], wanted: Optional[bool]
-    ) -> Optional[Dict[str, Any]]:
+        self, url: str, data: List[PlaylistSnapshot], wanted: Optional[bool]
+    ) -> Optional[Specials]:
         """Uploads that are in no playlist, when the user wants them. ``None`` otherwise."""
         uploads_url = su.channel_tab_url(url, "videos")
+        assert uploads_url is not None  # the caller already checked this is a channel link
         uploads = self._read(uploads_url)
         if uploads is None:
             print("⚠️ Could not read the Videos tab — skipping the check for videos that are in no playlist.")
             return None
         upload_entries = usable_entries(uploads)
-        in_playlists = {entry["id"] for item in data for entry in item["entries"]}
+        in_playlists = {entry["id"] for item in data for entry in item.entries}
         ids = {entry["id"] for entry in upload_entries if entry["id"] not in in_playlists}
         if not ids:
             return None
@@ -350,7 +385,7 @@ class ShowDownloader:
             )
         if not wanted:
             return None
-        return {"url": uploads_url, "entries": upload_entries, "ids": ids}
+        return Specials(url=uploads_url, entries=upload_entries, ids=ids)
 
     def _run_channel(
         self,
@@ -358,30 +393,37 @@ class ShowDownloader:
         location: str,
         show: Show,
         channel_id: Optional[str],
-        data: List[Dict[str, Any]],
-        specials: Optional[Dict[str, Any]],
+        data: List[PlaylistSnapshot],
+        specials: Optional[Specials],
         duplicates: str,
     ) -> bool:
-        rows: List[Dict[str, Any]] = [
-            {
-                "playlist_id": item["id"],
-                "playlist_url": item["url"],
-                "title": item["title"],
-                "season": item["season"],
-                "total_videos": len(item["entries"]),
-                "status": Status.QUEUED if item["readable"] else Status.ERROR,
-            }
+        rows = [
+            SeasonRow(
+                playlist_id=item.id,
+                playlist_url=item.url,
+                title=item.title,
+                season=item.season,
+                total_videos=len(item.entries),
+                status=Status.QUEUED if item.readable else Status.ERROR,
+            )
             for item in data
         ]
+        jobs = [
+            (row, SeasonPlan(
+                season=item.season, playlist_url=item.url, title=item.title,
+                entries=item.entries, start=1, end=max(len(item.entries), 1),
+            ))
+            for item, row in zip(data, rows)
+            if item.readable
+        ]
         if specials:
-            rows.append({
-                "playlist_id": None,
-                "playlist_url": specials["url"],
-                "title": SPECIALS_TITLE,
-                "season": SPECIALS_SEASON,
-                "total_videos": len(specials["ids"]),
-                "status": Status.QUEUED,
-            })
+            row = SeasonRow(None, specials.url, SPECIALS_TITLE, SPECIALS_SEASON, len(specials.ids), Status.QUEUED)
+            rows.append(row)
+            jobs.append((row, SeasonPlan(
+                season=SPECIALS_SEASON, playlist_url=specials.url, title=SPECIALS_TITLE,
+                entries=specials.entries, start=1, end=max(len(specials.entries), 1),
+                specials=True, allowed_ids=specials.ids, total_videos=len(specials.ids),
+            )))
 
         def save(status: str) -> None:
             self._status.upsert_channel_entry(show.channel_url, {
@@ -390,47 +432,33 @@ class ShowDownloader:
                 "channel_id": channel_id,
                 "status": status,
                 "total_playlists": len(rows),
-                "finished_playlists": sum(1 for row in rows if row["status"] == Status.FINISHED),
-                "playlists": rows,
+                "finished_playlists": sum(1 for row in rows if row.status == Status.FINISHED),
+                "playlists": [asdict(row) for row in rows],
             })
-
-        jobs: List[Tuple[Dict[str, Any], SeasonPlan]] = []
-        for item, row in zip(data, rows):
-            if item["readable"]:
-                jobs.append((row, SeasonPlan(
-                    season=item["season"], playlist_url=item["url"], title=item["title"],
-                    entries=item["entries"], start=1, end=max(len(item["entries"]), 1),
-                )))
-        if specials:
-            jobs.append((rows[-1], SeasonPlan(
-                season=SPECIALS_SEASON, playlist_url=specials["url"], title=SPECIALS_TITLE,
-                entries=specials["entries"], start=1, end=max(len(specials["entries"]), 1),
-                specials=True, allowed_ids=specials["ids"], total_videos=len(specials["ids"]),
-            )))
 
         save(Status.DOWNLOADING)
         try:
             for row, plan in jobs:
                 print(f"\n=== Season {plan.season:02d}: {plan.title} ===")
-                row["status"] = Status.DOWNLOADING
+                row.status = Status.DOWNLOADING
                 save(Status.DOWNLOADING)
                 try:
-                    row["status"] = self._download_season(base_options, location, show, plan, duplicates).status
+                    row.status = self._download_season(base_options, location, show, plan, duplicates).status
                 except Exception as exc:  # noqa: BLE001 - one broken season must not stop the others
                     print(f"❌ Season {plan.season:02d} failed: {exc}")
-                    row["status"] = Status.ERROR
+                    row.status = Status.ERROR
                 save(Status.DOWNLOADING)
-                if row["status"] == Status.CANCELLED:
+                if row.status == Status.CANCELLED:
                     break
         except KeyboardInterrupt:
             print("\n⏹️ Channel download cancelled by user!")
             for row in rows:
-                if row["status"] == Status.DOWNLOADING:
-                    row["status"] = Status.CANCELLED
+                if row.status == Status.DOWNLOADING:
+                    row.status = Status.CANCELLED
 
-        final = self._overall_status([row["status"] for row in rows])
+        final = self._overall_status([row.status for row in rows])
         save(final)
-        finished = sum(1 for row in rows if row["status"] == Status.FINISHED)
+        finished = sum(1 for row in rows if row.status == Status.FINISHED)
         print(f"\nChannel '{show.name}': {final} ({finished}/{len(rows)} seasons finished)")
         return final == Status.FINISHED
 

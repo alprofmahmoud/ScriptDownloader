@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 from urllib.parse import parse_qs, urlparse
 
-_INVALID_FS_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+from ...utils.filenames import strip_invalid_chars
+
 _CHANNEL_PATH = re.compile(r'^/(@[^/]+|channel/[^/]+|c/[^/]+|user/[^/]+)')
 _SEASON_FOLDER = re.compile(r'Season (\d+)')
 
@@ -29,7 +30,7 @@ def sanitize_name(name: Optional[str], fallback: str = '') -> str:
     """Make a string safe to use as a folder/file name on any filesystem."""
     if not name:
         return fallback
-    cleaned = _INVALID_FS_CHARS.sub('', str(name))
+    cleaned = strip_invalid_chars(str(name))
     cleaned = re.sub(r'\s+', ' ', cleaned).strip(' .')
     return cleaned or fallback
 
@@ -90,6 +91,8 @@ def channel_base_url(url: str) -> Optional[str]:
     if not is_channel_url(url):
         return None
     match = _CHANNEL_PATH.match(urlparse(url).path)
+    if match is None:
+        return None
     return f"https://www.youtube.com{match.group(0)}"
 
 

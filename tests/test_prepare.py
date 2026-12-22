@@ -5,7 +5,7 @@ import pytest
 
 from scriptdownloader.app import App
 from scriptdownloader.cli.parser import build_parser
-from scriptdownloader.cli.prompts import Prompter
+from scriptdownloader.prompts import Prompter
 from scriptdownloader.errors import InputError
 from scriptdownloader.features.prepare import handlers, pipeline
 from scriptdownloader.features.prepare.chunking import Segment, make_segments, split_range

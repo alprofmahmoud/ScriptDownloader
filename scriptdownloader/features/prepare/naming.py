@@ -22,6 +22,8 @@ from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Mapping
 
+from ...utils.filenames import INVALID_FILENAME_CHARS, strip_invalid_chars
+
 INVISIBLE_CHARS = re.compile("[\u2066-\u2069\u200e\u200f\u202a-\u202e\ufeff]")
 _WHITESPACE = re.compile(r"\s+")
 _LECTURE_PREFIX = re.compile(r"^lecture\s*\d+\s*[:.\-\u2013\u2014]\s*", re.IGNORECASE)
@@ -29,7 +31,6 @@ _NOT_WORD = re.compile(r"[^\w\s-]")
 _WORD_BREAKS = re.compile(r"[\s-]+")
 _COURSE_ID = re.compile(r"^[\w .\-]+$")
 _LAYER_PREFIX = re.compile(r"^L\d+")
-_UNSAFE_IN_SEGMENT = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 CASE_LOWER = "lower"
 CASE_KEEP = "keep"
@@ -69,7 +70,7 @@ def strip_lecture_prefix(title: str) -> str:
 
 def safe_segment(text: str) -> str:
     """Make ``text`` usable as ONE path component (no separators, no '.'/'..', not empty)."""
-    cleaned = _UNSAFE_IN_SEGMENT.sub("", clean_text(text)).strip(" .")
+    cleaned = strip_invalid_chars(clean_text(text)).strip(" .")
     return cleaned or "untitled"
 
 
@@ -146,7 +147,7 @@ class NamingRules:
             raise ValueError(f"case: choose one of {', '.join(CASES)}")
         if self.lecture_prefix not in PREFIXES:
             raise ValueError(f"lecture-prefix: choose one of {', '.join(PREFIXES)}")
-        if len(self.separator) != 1 or self.separator.isalnum() or _UNSAFE_IN_SEGMENT.match(self.separator):
+        if len(self.separator) != 1 or self.separator.isalnum() or INVALID_FILENAME_CHARS.match(self.separator):
             raise ValueError("separator: must be ONE character that is not a letter, digit or path character, e.g. - or _")
         if self.max_title_length < 10:
             raise ValueError("max-title-length: must be at least 10")

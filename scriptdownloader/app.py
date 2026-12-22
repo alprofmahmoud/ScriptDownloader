@@ -9,7 +9,7 @@ from __future__ import annotations
 import shutil
 from functools import cached_property
 
-from .cli.prompts import Prompter
+from .prompts import Prompter
 from .config import Settings
 from .downloads.batch import BatchDownloader
 from .downloads.choices import ChoiceResolver
@@ -112,6 +112,11 @@ class App:
             print("Cloud sync: local history is up to date with Supabase.")
         else:
             print("Cloud sync: skipped (offline or not configured) — using local history only.")
+
+    def begin_download_session(self) -> None:
+        """What every command that downloads media does first."""
+        self.begin_session()
+        self.warn_if_ffmpeg_missing()
 
     @staticmethod
     def warn_if_ffmpeg_missing() -> bool:

@@ -71,15 +71,14 @@ class StatusManager:
         entries = self._repo.read_local()
         entry = next((e for e in entries if e.get("url") == url), None)
         created = entry is None
-        if created:
+        if entry is None:
             entry = self._new_single_entry(url, update)
             entries.append(entry)
         else:
             self._merge_single(entry, update)
 
-        saved = self._repo.write_all(entries)
-        self._push(entry, key=url, force=created or update.status != Status.DOWNLOADING)
-        return saved
+        force = created or update.status != Status.DOWNLOADING
+        return self._save(entries, entry, key=url, force=force)
 
     def _new_single_entry(self, url: str, update: ProgressUpdate) -> Entry:
         return {
@@ -120,19 +119,14 @@ class StatusManager:
         entries = self._repo.read_local()
         entry = next((e for e in entries if e.get("playlist_url") == playlist_url), None)
         created = entry is None
-        if created:
+        if entry is None:
             entry = self._new_playlist_entry(playlist_url, video_url, update, playlist)
             entries.append(entry)
         else:
             self._merge_playlist(entry, video_url, update, playlist)
 
-        saved = self._repo.write_all(entries)
-        self._push(
-            entry,
-            key=playlist_url,
-            force=created or entry.get("status") != Status.DOWNLOADING,
-        )
-        return saved
+        force = created or entry.get("status") != Status.DOWNLOADING
+        return self._save(entries, entry, key=playlist_url, force=force)
 
     def _new_playlist_entry(
         self,
@@ -232,8 +226,7 @@ class StatusManager:
         if target is None:
             return None
         target.update(fields)
-        self._repo.write_all(entries)
-        self._push(target, key=playlist_url, force=True)
+        self._save(entries, target, key=playlist_url, force=True)
         return target
 
     def upsert_channel_entry(self, channel_url: Optional[str], fields: Mapping[str, Any]) -> Optional[Entry]:
@@ -262,11 +255,16 @@ class StatusManager:
             }
             entries.append(target)
         target.update(fields)
-        self._repo.write_all(entries)
-        self._push(target, key=channel_url, force=True)
+        self._save(entries, target, key=channel_url, force=True)
         return target
 
     # ------------------------------------------------------------------- cloud
+    def _save(self, entries: List[Entry], entry: Entry, *, key: str, force: bool) -> bool:
+        """Write the local file, then mirror the changed ``entry`` to the cloud."""
+        saved = self._repo.write_all(entries)
+        self._push(entry, key=key, force=force)
+        return saved
+
     def _push(self, entry: Entry, key: str, force: bool) -> None:
         """Push one entry to the cloud, throttling repeated ``downloading`` ticks."""
         now = time.monotonic()

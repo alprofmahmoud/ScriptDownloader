@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 import re
 from collections import deque
-from typing import Deque, List, NamedTuple, Tuple
+from typing import Deque, List, NamedTuple, Optional, Tuple
 
 from .naming import clean_text
 
@@ -31,7 +31,9 @@ def _to_seconds(hours, minutes, seconds, millis) -> float:
 
 def _parse_cues(vtt_text: str) -> List[Tuple[float, List[str]]]:
     """Return [(start_seconds, [raw lines])] for every cue in the file."""
-    cues, start, lines = [], None, []
+    cues: List[Tuple[float, List[str]]] = []
+    start: Optional[float] = None
+    lines: List[str] = []
     for raw in vtt_text.splitlines() + [""]:
         timing = _CUE_TIMING.match(raw)
         if timing or not raw.strip():
@@ -59,9 +61,11 @@ def parse_vtt(vtt_text: str) -> List[TimedLine]:
 
 def group_into_blocks(lines: List[TimedLine], gap_seconds: float) -> List[TimedLine]:
     """Join short lines into paragraphs of about `gap_seconds`, one timestamp each."""
-    blocks, block_start, parts = [], None, []
+    blocks: List[TimedLine] = []
+    block_start = 0.0
+    parts: List[str] = []
     for start, text in lines:
-        if block_start is None:
+        if not parts:
             block_start = start
         elif start - block_start >= gap_seconds:
             blocks.append(TimedLine(block_start, " ".join(parts)))

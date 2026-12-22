@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from .spec import (
     CHOICE,
@@ -73,7 +73,7 @@ def parse_spec_hash(script_text: str) -> Optional[str]:
 
 
 # ------------------------------------------------------------------------ bash
-def _bash_action(kind: str, choices: Optional[Dict[str, str]], arg: str = '"$3"') -> str:
+def _bash_action(kind: str, choices: Optional[Mapping[str, str]], arg: str = '"$3"') -> str:
     if kind == CHOICE and choices:
         return f'_sdv_words "{" ".join(choices)}" {arg}'
     return {
@@ -305,7 +305,7 @@ def generate_bash(locations_file: Optional[Path] = None) -> str:
 
 
 # ------------------------------------------------------------------------- zsh
-def _zsh_action(kind: str, choices: Optional[Dict[str, str]]) -> str:
+def _zsh_action(kind: str, choices: Optional[Mapping[str, str]]) -> str:
     if kind == CHOICE and choices:
         pairs = " ".join(f'{value}\\:"{clean(text)}"' for value, text in choices.items())
         return f"(({pairs}))"

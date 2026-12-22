@@ -7,7 +7,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
-from ...cli.prompts import Prompter
+from ...prompts import Prompter
 from .chunking import make_segments
 from .client import Info, SubtitleChoice, YouTubeClient, select_subtitles
 from .errors import PrepareError

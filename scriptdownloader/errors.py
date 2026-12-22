@@ -13,5 +13,9 @@ class InputError(ScriptDownloaderError):
     """The user supplied something invalid (bad URL, bad number, missing value)."""
 
 
+class HistoryError(ScriptDownloaderError):
+    """The history file exists but could not be read, so it must not be rewritten."""
+
+
 class UserCancelled(ScriptDownloaderError):
     """The user aborted an interactive prompt (Ctrl+D / end of input)."""

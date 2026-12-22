@@ -74,7 +74,7 @@ def _install_stubs() -> None:
 
 _install_stubs()
 
-from scriptdownloader.cli.prompts import Prompter  # noqa: E402
+from scriptdownloader.prompts import Prompter  # noqa: E402
 from scriptdownloader.config import Settings  # noqa: E402
 
 

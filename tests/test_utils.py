@@ -1,6 +1,6 @@
 import pytest
 
-from scriptdownloader.cli.prompts import Prompter, choices_completer, path_completer
+from scriptdownloader.prompts import Prompter, choices_completer, path_completer
 from scriptdownloader.errors import InputError, UserCancelled
 from scriptdownloader.ui.colors import strip_ansi, visible_length
 from scriptdownloader.ui.display import DisplayQuery, truncate_tail, truncate_url

@@ -3,7 +3,7 @@ import os
 import pytest
 
 import scriptdownloader.downloads.core as core_module
-from scriptdownloader.cli.prompts import Prompter
+from scriptdownloader.prompts import Prompter
 from scriptdownloader.constants import Status
 from scriptdownloader.downloads.batch import BatchDownloader, PendingUrlQueue
 from scriptdownloader.downloads.core import DownloadCore, ProgressRecorder, classify_failure
