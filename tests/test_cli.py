@@ -217,6 +217,17 @@ def test_all_three_shells_generate_with_the_same_fingerprint():
         completion.generate("tcsh")
 
 
+def test_zsh_root_specs_use_no_brace_expansion_inside_quotes():
+    # Regression: '(- : *){-h,--help}[...]' made `_arguments` fail with
+    # "invalid argument" because zsh does not brace-expand inside quotes.
+    script = completion.generate("zsh", Path("/tmp/loc.txt"))
+    for line in script.splitlines():
+        if line.strip().startswith("'(- : *)"):
+            assert "{" not in line and "}" not in line, line
+    for flag in ("-h", "--help", "-V", "--version"):
+        assert f"'(- : *){flag}[" in script
+
+
 def test_descriptions_are_cleaned_for_shell_quoting():
     assert completion.clean("a [b] c: it's \"x\" $y") == "a (b) c - it’s x y"
 

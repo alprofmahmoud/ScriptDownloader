@@ -230,6 +230,11 @@ def walk(
         yield from walk(command.subcommands, path)
 
 
+# Bump when the generated completion scripts change without the spec changing
+# (e.g. a template bug fix), so installed copies are reported as outdated.
+TEMPLATE_REVISION = 2
+
+
 def spec_fingerprint() -> str:
     """Short hash of everything completion depends on; stamped into generated scripts
     so ``sdv doctor`` can tell when an installed script is out of date."""
@@ -260,6 +265,7 @@ def spec_fingerprint() -> str:
 
     payload = json.dumps(
         {
+            "template_revision": TEMPLATE_REVISION,
             "commands": [describe(c) for c in COMMANDS],
             "common": [describe_option(o) for o in COMMON_OPTIONS],
             "root": [describe_option(o) for o in ROOT_OPTIONS],
