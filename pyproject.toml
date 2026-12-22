@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scriptdownloader"
+dynamic = ["version"]
+description = "A yt-dlp based video downloader CLI with tab completion, synced history and a built-in doctor."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "yt-dlp",
+    "filelock>=3.0",
+    "requests>=2.25",
+    "python-dotenv>=0.19",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+sd = "scriptdownloader.cli.main:main"
+
+[tool.setuptools.packages.find]
+include = ["scriptdownloader*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "scriptdownloader.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

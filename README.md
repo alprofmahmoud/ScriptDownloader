@@ -1,363 +1,416 @@
-# ScriptDownloader 🎬
+# ScriptDownloader
 
-A menu-driven Python CLI on top of [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) for downloading videos
-(YouTube, TikTok, Facebook Reels, and any other site yt-dlp supports) with a **persistent download history**
-that syncs across devices through **Supabase**, and a **"TV show" mode** that turns playlists and whole
-channels into a Jellyfin-ready library (`Show/Season NN`, with NFO metadata and artwork).
+A command-line video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). You type a command, pick your options with **Tab completion**, and the tool asks for the URL afterwards. Every download is recorded in a history that can be **synced across devices with Supabase**.
 
-Built and used mainly on Termux (Android), also runs on Linux, macOS and Windows.
+```text
+$ sd get -q 720p -o ~/Videos
+Cloud sync: local history is up to date with Supabase.
+Enter URL (or 'q' to quit): https://youtu.be/dQw4w9WgXcQ
++----+------------------------------------------+
+| 42 | Not found                                |
++----+------------------------------------------+
+ ✅ Download completed!
+```
 
----
+## Highlights
 
-## Table of contents
+- **Command-first workflow** — `sd get`, `sd playlist`, `sd series`, `sd batch`, `sd subs`, `sd formats`, `sd history`. Anything you leave out (URL, quality, folder) is asked for, with Tab completion inside the prompt.
+- **Tab completion with descriptions** for Bash, Zsh and Fish: commands, options, quality presets, saved folders and history IDs.
+- **One-command install** (`./install.sh`) and **`sd doctor`** to verify the whole setup and fix the common problems.
+- **History you can trust** — local JSON file (atomic writes, automatic `.bak`, corrupt files are quarantined, never overwritten) mirrored to Supabase.
+- **Duplicate protection** — a video already in your history is skipped (`--force` overrides).
+- **Playlists and TV series** — ranges, a folder per playlist, and Jellyfin-style naming (`Show (2021)/Season 01/Show (2021) S01E03 - Title.mp4`).
+- **Scriptable** — every prompt has a flag, `--yes` never blocks, exit codes are meaningful, and it works over SSH, in Termux and in Docker.
 
-1. [Features](#features)
-2. [Requirements](#requirements)
-3. [Installation](#installation)
-4. [Cloud sync (Supabase)](#cloud-sync-supabase)
-5. [Using the tool](#using-the-tool)
-6. [TV show mode: playlist as a season / whole channel](#tv-show-mode-playlist-as-a-season--whole-channel)
-7. [Duplicate protection](#duplicate-protection)
-8. [Download history](#download-history)
-9. [Project structure](#project-structure)
-10. [Notes and limitations](#notes-and-limitations)
-11. [Troubleshooting](#troubleshooting)
-12. [Development workflow](#development-workflow)
-
----
-
-## Features
-
-- Download single videos, with a quality tier chosen from a menu: **Best**, **720p**, **480p** or **Audio only**
-  (or an advanced raw yt-dlp format selector).
-- Download playlists with a start/end range.
-- **Playlist as a season** and **whole channel** downloads in a Jellyfin layout, with `tvshow.nfo`,
-  `season.nfo`, one `.nfo` per episode and season posters (see [TV show mode](#tv-show-mode-playlist-as-a-season--whole-channel)).
-- Older Jellyfin option: a playlist as a series folder `Series (Year)/Season NN/... SxxEyy - Title`.
-- Download thumbnails and embed them, download subtitles, or download with a custom User-Agent.
-- Load many URLs from a text file and download them one by one.
-- **Download history** for everything: status, location, quality, title, progress. Query it, resume failed
-  downloads by ID, delete entries.
-- **Cloud sync** of the history through Supabase (REST, no heavy SDK), with an automatic local fallback when
-  offline.
-- **Duplicate protection**: the same video is recognised by its video ID even if it is reached through a
-  different URL.
-- Paged view of completed downloads.
-
----
-
-## Requirements
-
-- Python 3.8+
-- `ffmpeg` (merging video and audio, converting thumbnails)
-- Python packages (from `requirements.txt`): `yt-dlp`, `filelock`, `requests`, `python-dotenv`
-- Optional: [Deno](https://deno.com) — recent yt-dlp versions use a JavaScript runtime for some YouTube
-  formats (see [Troubleshooting](#troubleshooting)).
-
-The dependencies are deliberately **pure Python**: packages that need Rust or native compilation (such as the
-official `supabase` SDK or `psycopg2`) do not install on Termux/aarch64.
-
----
-
-## Installation
+## Quick start
 
 ```bash
 git clone https://github.com/alprofmahmoud/ScriptDownloader.git
 cd ScriptDownloader
-bash install.sh        # creates ./.venv, installs requirements, writes the install marker
-python main_sd.py
+./install.sh
+exec $SHELL            # reload the shell so Tab completion is active
+
+sd doctor              # check everything
+sd get -q <Tab>        # best  720p  480p  audio   (each with a description)
 ```
 
-On Termux install the system packages first:
+## Requirements
+
+| Requirement | Notes |
+|---|---|
+| Python 3.9+ | `python3 --version` |
+| `ffmpeg` (+ `ffprobe`) | Needed to merge video and audio. Termux: `pkg install ffmpeg` · Debian/Ubuntu: `sudo apt install ffmpeg` |
+| `less` | Optional — used to page long history lists |
+| Internet access | For downloads and (optionally) Supabase sync |
+
+Python packages (`yt-dlp`, `filelock`, `requests`, `python-dotenv`) are installed for you.
+
+Platforms: Linux (Debian/Ubuntu tested as the primary target), Termux on Android and Docker. macOS should work but is not a supported target. Windows is not supported by the installer (it relies on a POSIX shell, `readline` and `less`).
+
+## Installation
+
+### The installer
 
 ```bash
-pkg install python ffmpeg
+./install.sh
 ```
 
-`install.sh` only installs what is missing and never touches the global Python environment. Without it you can
-simply run `pip install -r requirements.txt`.
+It is safe to re-run. It will:
 
----
+1. create a virtualenv in `./.venv` and install the package in editable mode (your edits take effect immediately);
+2. link the `sd` command into `~/.local/bin` (inside Termux: `$PREFIX/bin`, which is already on `PATH`);
+3. add that folder to `PATH` in your shell startup file if needed;
+4. install Tab completion for your shell;
+5. run `sd doctor`.
 
-## Cloud sync (Supabase)
+Everything it adds to `~/.bashrc` / `~/.zshrc` sits inside clearly marked `# >>> sd (...) >>>` blocks, so it can be removed cleanly.
 
-Syncing is optional. Without it the tool works exactly the same, using only the local file
-`data/download_history.json`.
+| Option | Effect |
+|---|---|
+| `--bin-dir DIR` | Where to link `sd` (default `~/.local/bin`) |
+| `--shell bash\|zsh\|fish\|all` | Shell(s) to configure (default: detected from `$SHELL`) |
+| `--no-completion` | Skip Tab completion |
+| `--no-modify-rc` | Do not edit `~/.bashrc` / `~/.zshrc` (nothing is changed except the files the installer owns) |
+| `--no-venv` | Install into the current Python instead of `./.venv` |
+| `--uninstall` | Remove the command, completion and the virtualenv |
 
-1. Create the Supabase project and the `download_history` table — step by step in
-   [`SUPABASE_SETUP.md`](SUPABASE_SETUP.md).
-2. Put the credentials in a fixed file in your **home folder**, `~/.env_sdv`:
+Your history and downloads are **never** touched by install or uninstall.
 
-   ```
-   SUPABASE_URL=https://xxxxx.supabase.co
-   SUPABASE_KEY=<anon public key>
-   ```
-
-   The path is fixed on purpose so that it never collides with another `.env` on the machine.
-3. Run the tool. At startup it prints `Cloud sync: local history is up to date with Supabase.`, or
-   `Cloud sync: skipped (offline or not configured)`.
-
-How it behaves:
-
-- The local JSON file is always written (fast backup, works offline). Supabase is the shared source of truth
-  across devices; a two-way sync runs once at startup.
-- Progress updates (`downloading`) are pushed at most once every 1.5 seconds. Final states
-  (`finished`, `error`, `cancelled`, `skipped_*`) are pushed immediately.
-- The table has only three columns (`id`, `payload` as JSON, `updated_at`). Every history record lives inside
-  `payload`, so adding new fields to a record **never needs a database change**.
-
----
-
-## Using the tool
+### Manual install
 
 ```bash
-python main_sd.py
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .
+sd setup               # link the command, fix PATH, install completion
 ```
 
-**Main menu (Individual Options)**
+`python main_sd.py` still works from the project folder and behaves exactly like `sd`.
 
-| Key | Action |
-|-----|--------|
-| 1 | Show the format list of a URL |
-| 2 | Quick download (asks quality and location) |
-| 3 | Download with the thumbnail embedded |
-| 4 | Show incomplete downloads (then opens the *Actions on Query* menu) |
-| 5 | Download subtitles |
-| 0 | Other options |
-| e | Exit |
+### Docker
 
-**Other Options**
+Inside a container there is usually no TTY, so pass flags (and `-y`) instead of relying on prompts:
 
-| Key | Action |
-|-----|--------|
-| 1 | Playlist download (start/end range) |
-| 2 | Download TV Series (Jellyfin format) — `Series (Year)/Season NN/Series (Year) SxxEyy - Title` |
-| 3 | Download by User-Agent |
-| 4 | Load URLs from a file |
-| 5 | **Download Playlist as Season (Show/Season + NFO)** |
-| 6 | **Download Channel (all playlists, Show/Season + NFO)** |
-| r / e | Back / Exit |
-
-**Actions on Query**
-
-| Key | Action |
-|-----|--------|
-| 1 | Completed downloads (paged) |
-| 2 | All incomplete downloads (`error` and `downloading`) |
-| 3 | Download again by ID |
-| 4 | Delete an entry by ID (also removed from Supabase) |
-
-**Load URLs from File** — a text file with one URL per line; each URL is removed from the file after it is
-downloaded. Options: show formats and download, best format, or select a format.
-
-Locations: the tool keeps a short list of download folders under `~/Downloads/` and asks which one to use.
-
----
-
-## TV show mode: playlist as a season / whole channel
-
-Two options in **Other Options** download into a layout that Jellyfin understands, and write the metadata for
-it. They are separate from the older option 2 (which stays unchanged).
-
-### Resulting layout
-
-```
-<download location>/
-└── <Channel name>/
-    ├── tvshow.nfo                        show name = channel name (created once)
-    ├── seasons.json                      playlist id -> season number
-    ├── Season 01/
-    │   ├── 001 - First video [id].mp4
-    │   ├── 001 - First video [id].nfo
-    │   ├── 001 - First video [id].info.json
-    │   ├── ...
-    │   ├── season.nfo                    season name = playlist title
-    │   └── poster.jpg  landscape.jpg     playlist thumbnail
-    ├── Season 02/
-    └── Season 00/                        "Specials": uploads that are in no playlist (optional)
+```bash
+docker run --rm -v "$PWD/downloads:/downloads" -v sd-data:/data \
+  -e SD_DATA_DIR=/data my-image \
+  sd get https://youtu.be/dQw4w9WgXcQ -q 720p -o /downloads -y
 ```
 
-In Jellyfin, add the download location as a **Shows** library.
+### Uninstall
 
-### Channel name
-
-The channel name is read from yt-dlp automatically, **also when you give a playlist link**, and is used for the
-folder and for `tvshow.nfo`. Characters that are not allowed in folder names are removed from the folder name
-only; the NFO keeps the real name. If yt-dlp does not know the name, you are asked to type it (empty = cancel).
-
-### Option 5 — Playlist as a season
-
-1. Paste a playlist link (a video link that contains `list=` also works).
-2. The channel name and the number of videos are shown. Enter the start and end video number, like the regular
-   playlist option.
-3. Choose quality and location.
-4. The season number is chosen **automatically**:
-   - the playlist already has a number in `seasons.json` → it keeps it (even if the playlist is renamed);
-   - otherwise it gets *the highest season already in the channel folder + 1*. A channel that has `Season 01`
-     gets `Season 02` for its next playlist.
-
-### Option 6 — Whole channel
-
-1. Paste a channel link (`@name`, `/channel/ID`, `/c/name`, `/user/name`; a link to a tab such as `/videos` is fine).
-2. The tool reads the channel's playlists tab and every playlist.
-3. If some uploads are **in no playlist**, you are asked: *download them into Season 00* or *leave them*.
-   Season 00 is Jellyfin's "Specials" season; its episodes are named by upload date and numbered by upload
-   date, because their position in the channel changes with every new upload.
-4. Quality and location are asked **once** and apply to the whole channel.
-5. The plan (`Season NN: playlist title (N videos)`) is printed and you confirm before anything is downloaded.
-6. Each playlist is downloaded into its own season, one after another. `Ctrl+C` stops the whole run
-   (the remaining playlists are not started); running it again continues where it stopped.
-
-If a playlist cannot be read, it is marked `error` and the others continue. In that case the Season 00 check is
-skipped, so that videos of the unreadable playlist are not mistaken for uploads without a playlist.
-
-### Metadata files
-
-`nfo_writer.py` writes, from the `.info.json` files yt-dlp saves next to the videos: one `.nfo` per episode
-(title, description, season, episode, air date), `season.nfo`, `tvshow.nfo`, and `landscape.jpg` (a copy of
-`poster.jpg` for Jellyfin's 16:9 "Thumb" image).
-
----
-
-## Duplicate protection
-
-- **Single downloads**: before downloading, the video ID is checked against the history. If it exists the
-  download is skipped and the old location is shown.
-- **TV show mode** (options 5 and 6): if a video is already *finished* somewhere else in the history (another
-  playlist, another season, or a single download), a menu appears for that video:
-
-  ```
-  Already downloaded — stored in: <where>
-  +---+--------------------------------+
-  | \ | Already downloaded: <title>    |
-  +---+--------------------------------+
-  | 1 | Skip                           |
-  | 2 | Download                       |
-  +---+--------------------------------+
-  ```
-
-  A video that is already finished **inside the same playlist** is never asked about again, so re-running a
-  season does not repeat the questions. Videos you skip do not count as missing.
-
----
-
-## Download history
-
-Every download is a record in `data/download_history.json` (and in Supabase). Statuses:
-`queued`, `downloading`, `finished`, `error`, `cancelled`, `skipped_private`, `skipped_unavailable`.
-
-**Single video**
-
-```json
-{"id": 12, "url": "https://...", "video_id": "abc", "status": "finished",
- "location": "Videos", "percent_str": "100%", "format_id": "22", "video_title": "..."}
+```bash
+./install.sh --uninstall
 ```
 
-**Playlist** (the regular playlist options). One record per playlist with its videos inside:
+## Usage
 
-```json
-{"id": 13, "playlist_url": "https://www.youtube.com/playlist?list=PL1", "playlist_title": "...",
- "total_videos": 20, "playlist_count": 20, "status": "finished",
- "videos": [{"url": "...", "video_id": "abc", "video_title": "...", "status": "finished",
-             "format_id": "22", "location": "Videos", "playlist_index": 1}]}
+The shape of every command is the same: **`sd <command> [options] [URL]`**. The URL is optional — leave it out and you will be asked for it after the options are applied.
+
+```bash
+sd get -q 720p -o ~/Videos            # pick options first, paste the URL when asked
+sd get https://youtu.be/dQw4w9WgXcQ   # or give everything up front
+sd playlist -s 1 -e 10 -q 480p        # videos 1..10 of a playlist
+sd history list -s finished           # what did I download?
 ```
 
-**Playlist downloaded in TV show mode** — the same record plus optional fields:
+### How missing values are handled
 
-```json
-{"...": "...", "channel_name": "Limbo0x01", "show_name": "Limbo0x01", "season": 2,
- "season_dir": "/.../Limbo0x01/Season 02", "channel_url": "https://www.youtube.com/@limbo0x01"}
+For each value the order is: **flag → prompt → default**.
+
+| Situation | Behaviour |
+|---|---|
+| You pass the flag | It is used, no question asked. |
+| You omit it, and you are at a terminal | You are prompted. Enter accepts the default shown in `[brackets]`; Tab completes. |
+| You pass `-y/--yes`, or there is no terminal (pipes, cron, Docker) | Prompts are skipped: defaults are used (`720p`, `~/Downloads`). A missing URL is an error. |
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `sd get [URL]` | Download a single video |
+| `sd formats [URL]` | List the formats a video offers (nothing is downloaded or recorded) |
+| `sd subs [URL]` | Download subtitles only |
+| `sd playlist [URL]` | Download a playlist, or a range of it, into `<folder>/<playlist title>/` |
+| `sd series [URL]` | Download a playlist as a TV series in Jellyfin layout |
+| `sd batch` | Download every URL in a queue file, one after another |
+| `sd history …` | Browse and manage the history (`list`, `redo`, `rm`, `sync`, `export`) |
+| `sd menu` | The classic numbered menus |
+| `sd doctor` | Health check |
+| `sd setup` | Link the `sd` command, fix `PATH`, install Tab completion |
+| `sd completion` | Print or install shell completion |
+
+Run `sd <command> --help` for the full text and examples of any command.
+
+### Options
+
+**Common to every command**
+
+| Option | Description |
+|---|---|
+| `--offline` | Skip Supabase; use the local history only |
+| `-y`, `--yes` | Never prompt: use defaults and answer yes |
+| `--debug` | Show full tracebacks on errors (or set `SD_DEBUG=1`) |
+| `-h`, `--help` | Show help |
+| `-V`, `--version` | Show the version (`sd --version`) |
+
+**Download options** — `get`, `playlist`, `series`, `batch`
+
+| Option | Description |
+|---|---|
+| `-q`, `--quality` | Preset: `best`, `720p` (default), `480p`, `audio` |
+| `-f`, `--format` | Raw yt-dlp format ID/selector; overrides `--quality` |
+| `-o`, `--output` | Destination folder (relative paths are placed under `~/Downloads`; `~` is expanded) |
+| `-t`, `--thumbnail` | Embed the video thumbnail in the file |
+| `-A`, `--mobile-ua` | Send a mobile browser User-Agent (helps with some restricted sites) |
+| `-U`, `--user-agent` | Send a custom User-Agent |
+
+**Per command**
+
+| Command | Option | Description |
+|---|---|---|
+| `get` | `--force` | Download again even if the video is already in the history |
+| `subs` | `-l`, `--lang` | Subtitle language code, e.g. `en` (asked if omitted) |
+| `subs` | `--auto` | Prefer auto-generated captions |
+| `subs` | `-o`, `--output` | Destination folder |
+| `playlist`, `series` | `-s`, `--start` / `-e`, `--end` | First / last video number (defaults: 1 / all) |
+| `series` | `--year` | Series year, e.g. `2021` |
+| `series` | `--season` | Season number (default 1) |
+| `batch` | `--file` | URL list to consume (default `data/pending_urls.txt`) |
+| `batch` | `--ask-each` | Ask quality and folder again for every URL |
+| `batch` | `--list-formats` | Print the available formats before each download |
+| `history list` | `-s`, `--status` | `incomplete` (default), `finished`, `error`, `downloading`, `all` |
+| `history list` | `-n`, `--limit` | Show only the latest N entries |
+| `history list` | `--no-pager` | Print the table instead of paging it |
+| `history redo ID` | — | Download an entry again with its stored quality and folder |
+| `history rm ID` | `-y` | Delete an entry (asks first unless `-y`); also removes it from Supabase |
+| `history sync` | — | Merge the local history with Supabase now |
+| `history export [FILE]` | — | Save the whole history to a JSON file |
+| `doctor` | `--fix` | Apply the safe fixes (credentials file permissions, Tab completion) |
+| `setup` | `--bin-dir`, `--shell`, `--no-completion`, `--no-modify-rc`, `--uninstall` | As for `install.sh` |
+| `completion` | `--shell` | Shell for `install` / `uninstall` |
+
+Bare `sd history` is the same as `sd history list`, and accepts the same options. Put flags **after** the sub-command (`sd history rm 12 -y`).
+
+### Recipes
+
+```bash
+sd get -q audio -t                           # audio only, then paste the URL
+sd get https://… --force                     # re-download something already in history
+sd formats https://…                         # see what is available first
+sd subs https://… -l en -o ~/Subs            # English subtitles only
+sd playlist https://… -s 5 -e 12 -q 480p     # part of a playlist
+sd series https://… --year 2021 --season 2   # Jellyfin layout, season 2
+sd history list -s error                     # what failed?
+sd history redo 17                           # retry entry 17
+sd history export ~/backup.json              # manual backup
 ```
 
-**Channel** (option 6) — one summary record. It never contains the videos (those stay in the playlist
-records), so it stays small enough to be synced often:
+### Batch downloads
 
-```json
-{"id": 14, "entry_type": "channel", "channel_url": "https://www.youtube.com/@limbo0x01",
- "channel_name": "Limbo0x01", "channel_id": "UC...", "status": "finished",
- "total_playlists": 3, "finished_playlists": 3,
- "playlists": [{"playlist_id": "PL1", "playlist_url": "...", "title": "...", "season": 1,
-                "total_videos": 12, "status": "finished"}]}
+`sd batch` reads URLs (one per line) from `data/pending_urls.txt`, or from `--file`. **URLs are consumed**: each one is removed from the file as it starts, so the file always shows what is left, and pressing Ctrl+C stops the batch while keeping the remaining URLs. Quality and folder are chosen once and reused unless you pass `--ask-each`.
+
+## Tab completion
+
+Press **Tab** after `sd` to see what you can type, with a short description of each choice:
+
+```text
+$ sd <Tab>
+get         -- Download a single video
+formats     -- List the formats a video offers
+playlist    -- Download a playlist (or a range of it)
+history     -- Browse and manage the download history
+...
+
+$ sd get -q <Tab>
+best   -- Best available quality
+720p   -- Medium quality (720p), recommended
+480p   -- Low quality (480p), saves space
+audio  -- Audio only
+
+$ sd get -o <Tab>          # your saved folders first, then directories
+$ sd history redo <Tab>    # history IDs
 ```
 
-The new fields are optional: records created before them keep working unchanged, and nothing in the database
-schema changes. A season is `finished` only when every downloadable video of it is finished; private/deleted
-placeholders that YouTube lists are not counted. Otherwise it is `error`, and running the same option again
-retries only what is missing.
+The scripts are static, so pressing Tab is instant even on a phone — no Python is started. They are generated from the same command definition that builds `--help`, so they can never drift from the real options.
 
----
+### Install
 
-## Project structure
+`./install.sh` already does this. To (re)install completion by itself:
 
-```
-ScriptDownloader/
-├── main_sd.py                # Entry point and menu definitions
-├── config.py                 # Paths (data folder, history, locations)
-├── download_core.py          # Core download logic and progress hook
-├── single_downloader.py      # Single video downloads
-├── playlist_download.py      # Playlist and Jellyfin series downloads
-├── channel_download.py       # Playlist-as-season and whole-channel downloads
-├── nfo_writer.py             # Jellyfin NFO files and season images
-├── load_urls_from_file.py    # Batch download from a file
-├── subtitle_downloader.py    # Subtitles
-├── query_manager.py          # History queries and deletion
-├── display_query.py          # Terminal tables
-├── install.sh                # venv + dependency installer
-├── requirements.txt
-├── SUPABASE_SETUP.md         # Supabase setup guide
-├── menus/
-│   ├── menu.py               # Boxed menu class
-│   ├── menu_manager.py       # Menu navigation
-│   └── menu_actions.py       # Actions behind the menu keys
-├── utils/
-│   ├── status_manager.py     # History read/write, Supabase sync
-│   ├── series_utils.py       # Names, YouTube URLs, season numbering
-│   ├── formats_manager.py    # Quality tiers
-│   ├── locations_manager.py  # Download locations
-│   ├── pager.py              # Paged output
-│   ├── validators.py         # URL validation
-│   └── exit_handler.py
-└── data/                     # Created on first run (git-ignored)
-    ├── download_history.json
-    ├── locations.txt, pending_urls.txt
-    └── .install_state.json
+```bash
+sd completion install                 # for the shell you are using
+sd completion install --shell all     # bash + zsh + fish
+exec $SHELL                           # or open a new terminal
 ```
 
----
+Where things go:
 
-## Notes and limitations
+| Shell | Script | Activated by |
+|---|---|---|
+| Bash | `~/.local/share/bash-completion/completions/sd` | a marked block in `~/.bashrc` (works with or without the `bash-completion` package) |
+| Zsh | `~/.zfunc/_sd` | a marked block in `~/.zshrc` that adds `~/.zfunc` to `fpath` |
+| Fish | `~/.config/fish/completions/sd.fish` | loaded automatically by Fish |
 
-- Output format is `mp4` (the existing setting of the tool) in every mode.
-- Channel mode reads the **Playlists** and **Videos** tabs. Shorts and live streams that are in no playlist are
-  not downloaded unless they also appear in the Videos tab.
-- Because yt-dlp is run with `ignoreerrors`, a failing video does not stop a playlist. The tool compares what
-  finished with what was expected, so the season is marked `error` instead of silently `finished`.
-- Season episode numbers come from the position in the playlist. If the owner removes a video from the start of
-  a playlist, positions shift.
-- The tool sleeps 1–3 seconds between videos in TV show mode to be gentle with the site on big channels.
-- Titles are cleaned before saving: quotes, hashtags, `|` and dashes, and view/reaction counts are removed, and they are cut at 150 characters. This is why file names never contain `-` inside a title.
-- File locking protects the history file when two instances run at the same time.
+### Install it by hand
 
----
+If you prefer not to let the tool edit your startup files:
+
+```bash
+# Bash — add to ~/.bashrc
+source <(sd completion bash)
+
+# Zsh — add to ~/.zshrc (after compinit)
+source <(sd completion zsh)
+
+# Fish
+sd completion fish > ~/.config/fish/completions/sd.fish
+```
+
+### Check, update, remove
+
+```bash
+sd doctor                    # reports "installed and up to date", "out of date" or "not installed"
+sd completion install        # run again after updating ScriptDownloader
+sd completion uninstall      # remove it
+```
+
+### Troubleshooting completion
+
+| Symptom | Fix |
+|---|---|
+| Nothing happens on Tab | Open a **new** terminal (or `exec $SHELL`). Then `sd doctor`. |
+| Completion works but is missing new options | It is out of date: `sd completion install`. |
+| Descriptions are not shown | Bash shows descriptions when there are several candidates; with a single match it just completes it. Zsh and Fish show them in their own menus. |
+| `sd: command not found` | Run `sd setup`, or add `~/.local/bin` to `PATH`. |
+| Zsh: `command not found: compdef` | Add `autoload -Uz compinit && compinit` to `~/.zshrc` before the `sd` block. |
+
+> Bash completion is covered by automated tests (the real script is run in Bash). The Zsh and Fish scripts are generated from the same definition, but are not exercised by the test suite — if one misbehaves on your machine, please open an issue with your shell version.
+
+## `sd doctor`
+
+```text
+$ sd doctor
+sd doctor — ScriptDownloader 2.0.0
+
+  ✔ Python — 3.12.3
+  ✔ yt-dlp — 2026.x
+  ✔ ffmpeg — /usr/bin/ffmpeg
+  ✔ History file — 128 entries · …/data/download_history.json
+  ! Credentials file — /home/me/.env_sdv is readable by other users (mode 644)
+      → Run: chmod 600 /home/me/.env_sdv
+  ✔ Supabase — connected, table download_history is readable
+  ✔ `sd` command — /home/me/.local/bin/sd
+  ✔ Tab completion (bash) — installed and up to date
+
+12 ok · 1 warning(s) · 0 problem(s)
+```
+
+It checks: Python version, the required packages, `ffmpeg`/`ffprobe`, that the data and download folders are writable, that the history file is valid JSON, the permissions of your credentials file, a **live connection test** to Supabase (skipped with `--offline`), that `sd` is on `PATH`, and that Tab completion is installed and current.
+
+Statuses: `✔` ok · `!` warning (works, but worth fixing) · `✘` problem. The exit code is `1` only when there is a problem, so it can be used in scripts. `sd doctor --fix` applies the safe repairs for you (tightens `~/.env_sdv` permissions, reinstalls Tab completion).
+
+`sd doctor` is deliberately written so that it still runs when a dependency is missing — that is exactly when you need it.
+
+## History and Supabase sync
+
+Every download is recorded with its URL, title, status (`downloading`, `finished`, `error`, `cancelled`, `skipped_private`, `skipped_unavailable`), progress, quality and folder. Playlists are one entry with a per-video list.
+
+- The history lives in `data/download_history.json` and is **always** written locally.
+- If Supabase is configured, it is also mirrored there, and merged in both directions at the start of every download or `history` command. Cloud entries win on conflicts; local-only entries are pushed up.
+- Progress updates are throttled (at most one push every 1.5 s) and a failed push pauses cloud updates for 30 s, so a flaky connection never slows a download. Final states are always pushed.
+- Offline? Nothing breaks — it falls back to the local file and syncs next time. `--offline` forces this.
+
+Set it up once (details in [SUPABASE_SETUP.md](SUPABASE_SETUP.md)):
+
+```bash
+cp .env.example ~/.env_sdv && chmod 600 ~/.env_sdv    # then fill in the two values
+sd doctor                                             # confirms the connection
+```
+
+Use the **anon public key**, never the `service_role` key, and keep `~/.env_sdv` private.
+
+Safety net for your history:
+
+| Protection | How |
+|---|---|
+| Atomic writes | Written to a temp file, then swapped in; protected by a file lock |
+| Corrupt file | Moved to `download_history.json.corrupt-<time>`, never overwritten |
+| Pre-merge backup | `download_history.json.bak` before each cloud merge |
+| Manual backup | `sd history export [FILE]` |
+
+## Configuration and files
+
+| Item | Location |
+|---|---|
+| Credentials | `~/.env_sdv` (`SUPABASE_URL`, `SUPABASE_KEY`) — wins over exported environment variables |
+| Data folder | `<project>/data` when run from a checkout (so existing history keeps working), otherwise `~/.local/share/scriptdownloader`. Override with `SD_DATA_DIR`. |
+| History | `<data>/download_history.json` |
+| Saved folders | `<data>/locations.txt` (the 12 most recent; used for Tab completion) |
+| Batch queue | `<data>/pending_urls.txt` |
+| Default download folder | `~/Downloads` (Termux: pass `-o /sdcard/Download` to use shared storage) |
+
+| Environment variable | Effect |
+|---|---|
+| `SD_DATA_DIR` | Move the data folder |
+| `SD_DEBUG=1` | Same as `--debug` |
+| `NO_COLOR` | Disable colours |
+
+## Coming from the numbered menu
+
+The menu is still available as `sd menu`, but every entry now has a command:
+
+| Old menu entry | Command |
+|---|---|
+| Show Format List | `sd formats` |
+| Quick Download | `sd get` |
+| Download Thumbnails | `sd get -t` |
+| Show Incomplete Downloads | `sd history` |
+| Show Completed Downloads | `sd history list -s finished` |
+| Download Subtitles | `sd subs` |
+| Download by ID | `sd history redo ID` |
+| Delete by ID | `sd history rm ID` |
+| Playlist Download | `sd playlist` |
+| Download TV Series (Jellyfin) | `sd series` |
+| Download by User Agent | `sd get -A` |
+| Load URLs from File → Show formats and download | `sd batch --ask-each --list-formats` |
+| Load URLs from File → Best format | `sd batch -q best` |
+| Load URLs from File → Select format | `sd batch` |
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest                    # ~100 tests, no network needed
+```
+
+The suite never touches the network: `yt-dlp` and Supabase are replaced by fakes, and the Bash completion script is exercised for real by running it in Bash. If `yt-dlp` / `filelock` are not installed, tiny stand-ins are used, so the tests run anywhere.
+
+```text
+scriptdownloader/
+├── cli/          command spec, parser, completion generators, prompts, doctor, setup, handlers
+├── downloads/    single, playlist/series, subtitles, batch, yt-dlp options and the download core
+├── history/      Supabase client, local+cloud repository, status recording, queries
+├── ui/           colours, tables and boxes, pager, classic menus
+├── utils/        validators, quality presets, saved folders
+├── app.py        composition root (wires everything together, lazily)
+└── config.py     settings and file layout
+```
+
+To add or change an option, edit **only** `scriptdownloader/cli/spec.py`: the parser, `--help`, Tab completion and the `sd doctor` staleness check all follow. A test fails if the README does not mention a command or option, so the docs stay honest.
+
+For the architecture, data model, design decisions and known limitations, read [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 
 ## Troubleshooting
 
 | Problem | What to do |
-|---------|-----------|
-| `ffmpeg was not found` | Install it: `pkg install ffmpeg` (Termux) or your package manager. |
-| HTTP 403 / missing formats on YouTube | Update yt-dlp (`pip install -U yt-dlp`, the nightly build if the stable one has regressions) and install Deno. |
-| TikTok: *Unable to extract universal data for rehydration* | A known yt-dlp extractor issue: upgrade to the nightly build and/or use cookies from the browser. |
-| `SUPABASE_URL / SUPABASE_KEY not found` | Create `~/.env_sdv` (see [Cloud sync](#cloud-sync-supabase)). The tool keeps working locally. |
-| Sync prints *Could not push update* | Network or permission problem; the entry is saved locally and is retried automatically on the next run. |
-| A TV show season is marked `error` | Some videos failed or were unavailable. Run the same option again; only the missing ones are retried. |
-| Ctrl+C feels delayed | The Supabase request in flight must finish (4 seconds at most). |
+|---|---|
+| `ffmpeg was not found` | Install it (see Requirements). Without it, formats that need merging fail. |
+| `Invalid URL. Must start with http:// or https://` | Quote URLs that contain `&` in your shell: `sd get 'https://…&t=10'` |
+| "Already downloaded … Skipping" | The video id is in your history. `sd get URL --force` downloads it again. |
+| Cloud sync is skipped | `sd doctor` shows whether the credentials are missing, rejected (401/403) or the table is missing (404). |
+| A download keeps failing | Update yt-dlp (`pip install -U yt-dlp` inside the virtualenv); sites change often. Try `-A` for sites that block desktop clients. |
+| Weird error | Re-run with `--debug` for the full traceback. |
 
----
+## Acknowledgements
 
-## Development workflow
-
-One git branch per feature or fix, merged into `main` when it is verified. Code comments are in English.
-
-```bash
-git checkout -b feature/channel-and-playlist-series-nfo
-```
+Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). Please download only content you have the right to download.

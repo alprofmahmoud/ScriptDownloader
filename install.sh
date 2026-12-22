@@ -1,90 +1,103 @@
 #!/usr/bin/env bash
-# install.sh - Setup script for ScriptDownloader.
-# Creates (or reuses) a Python virtual environment at ./.venv and installs
-# all required dependencies inside it, so the system/global Python
-# environment (e.g. Termux's) is never touched.
+# ScriptDownloader installer: virtualenv + package + `sd` command + tab completion.
+#
+#   ./install.sh                 install (safe to re-run)
+#   ./install.sh --uninstall     remove the command, completion and virtualenv
+#
+# Your history and downloads are never touched.
 
-set -e
+set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VENV_DIR="${SD_VENV_DIR:-$PROJECT_DIR/.venv}"
+MIN_PY_MAJOR=3
+MIN_PY_MINOR=9
 
-VENV_DIR="$SCRIPT_DIR/.venv"
-REQUIREMENTS_FILE="$SCRIPT_DIR/requirements.txt"
+SETUP_ARGS=()
+USE_VENV=1
+UNINSTALL=0
 
-echo "ScriptDownloader install script"
-echo "Project directory: $SCRIPT_DIR"
+usage() {
+    cat <<'EOF'
+Usage: ./install.sh [options]
 
-# --- Step 1: find a python3 interpreter ---
-if command -v python3 >/dev/null 2>&1; then
-    PYTHON_BIN="python3"
-elif command -v python >/dev/null 2>&1; then
-    PYTHON_BIN="python"
-else
-    echo "Error: no python3/python interpreter found on this system."
-    exit 1
-fi
-echo "Using interpreter: $("$PYTHON_BIN" --version)"
+  --bin-dir DIR        where to link the `sd` command (default: ~/.local/bin, or $PREFIX/bin on Termux)
+  --shell SHELL        bash | zsh | fish | all   (default: detected from $SHELL)
+  --no-completion      do not install tab completion
+  --no-modify-rc       do not edit ~/.bashrc / ~/.zshrc (print what to add instead)
+  --no-venv            install into the current Python instead of ./.venv
+  --uninstall          undo the installation
+  -h, --help           show this help
+EOF
+}
 
-# --- Step 2: detect whether we're already inside a virtual environment ---
-if [ -n "$VIRTUAL_ENV" ]; then
-    echo "Already running inside a virtual environment: $VIRTUAL_ENV"
-    ACTIVE_VENV="$VIRTUAL_ENV"
-else
-    # --- Step 3: create the venv if it doesn't exist yet, then activate it ---
-    if [ ! -d "$VENV_DIR" ]; then
-        echo "No virtual environment found. Creating one at: $VENV_DIR"
-        "$PYTHON_BIN" -m venv "$VENV_DIR"
-    else
-        echo "Found existing virtual environment at: $VENV_DIR"
+say()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
+fail() { printf '\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --bin-dir|--shell) [[ $# -ge 2 ]] || fail "$1 needs a value"; SETUP_ARGS+=("$1" "$2"); shift 2 ;;
+        --no-completion|--no-modify-rc) SETUP_ARGS+=("$1"); shift ;;
+        --no-venv) USE_VENV=0; shift ;;
+        --uninstall) UNINSTALL=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage; fail "unknown option: $1" ;;
+    esac
+done
+
+command -v python3 >/dev/null 2>&1 || fail "python3 not found. Termux: pkg install python · Debian: apt install python3 python3-venv"
+
+if (( UNINSTALL )); then
+    say "Removing the sd command and shell completion"
+    if [[ -x "$VENV_DIR/bin/sd" ]]; then
+        "$VENV_DIR/bin/sd" setup --uninstall ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"} || true
+    elif command -v sd >/dev/null 2>&1; then
+        sd setup --uninstall ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"} || true
     fi
-    ACTIVE_VENV="$VENV_DIR"
-    # shellcheck disable=SC1091
-    source "$VENV_DIR/bin/activate"
-    echo "Activated virtual environment: $VENV_DIR"
-fi
-
-# --- Step 4: keep pip itself reasonably current ---
-python -m pip install --upgrade pip --quiet
-
-# --- Step 5: install only whatever dependency is actually missing ---
-if [ ! -f "$REQUIREMENTS_FILE" ]; then
-    echo "Error: requirements.txt not found at $REQUIREMENTS_FILE"
-    exit 1
-fi
-
-echo "Checking dependencies from requirements.txt..."
-MISSING=0
-while IFS= read -r pkg; do
-    [ -z "$pkg" ] && continue
-    pkg_name="${pkg%%[<>=!~]*}"
-    if python -m pip show "$pkg_name" >/dev/null 2>&1; then
-        echo "  [ok]      $pkg_name"
-    else
-        echo "  [missing] $pkg_name -> will install"
-        MISSING=1
+    if [[ -d "$VENV_DIR" ]]; then
+        say "Removing $VENV_DIR"
+        rm -rf "$VENV_DIR"
     fi
-done < "$REQUIREMENTS_FILE"
-
-if [ "$MISSING" -eq 1 ]; then
-    echo "Installing missing dependencies from requirements.txt..."
-    python -m pip install -r "$REQUIREMENTS_FILE"
-else
-    echo "All dependencies from requirements.txt are already installed."
+    say "Done. Your history (data/) and downloads were left untouched."
+    exit 0
 fi
 
-echo ""
-echo "Setup complete."
-echo "Virtual environment: $ACTIVE_VENV"
+python3 - <<EOF || fail "Python ${MIN_PY_MAJOR}.${MIN_PY_MINOR}+ is required."
+import sys
+sys.exit(0 if sys.version_info >= (${MIN_PY_MAJOR}, ${MIN_PY_MINOR}) else 1)
+EOF
 
-# --- Step 7: mark installation as verified, so main_sd.py can skip its
-# own dependency check on every startup (it only re-checks when this file
-# is missing, e.g. install.sh was never run or the data folder was wiped) ---
-DATA_DIR="$SCRIPT_DIR/data"
-mkdir -p "$DATA_DIR"
-python -c "import json; json.dump({'verified': True}, open('$DATA_DIR/.install_state.json', 'w'))"
-echo "Wrote install marker: $DATA_DIR/.install_state.json"
+if (( USE_VENV )); then
+    if [[ ! -x "$VENV_DIR/bin/python" ]]; then
+        say "Creating virtualenv in $VENV_DIR"
+        python3 -m venv "$VENV_DIR" \
+            || fail "could not create a virtualenv. Debian/Ubuntu: apt install python3-venv"
+    fi
+    PYTHON="$VENV_DIR/bin/python"
+else
+    PYTHON="$(command -v python3)"
+fi
 
-echo "To activate it manually in a new shell, run:"
-echo "  source \"$VENV_DIR/bin/activate\""
-echo "Then run the tool with: python main_sd.py"
+say "Installing ScriptDownloader and its dependencies"
+"$PYTHON" -m pip install --quiet --upgrade pip || true
+# Editable on purpose: edits to the source take effect immediately.
+"$PYTHON" -m pip install --quiet -e "$PROJECT_DIR" \
+    || fail "pip install failed (check your network connection)."
+
+SD_BIN="$(dirname "$PYTHON")/sd"
+[[ -x "$SD_BIN" ]] || fail "the sd executable was not created at $SD_BIN"
+
+say "Linking the sd command and installing tab completion"
+"$SD_BIN" setup ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
+
+say "Running the health check"
+"$SD_BIN" doctor --offline || true
+
+cat <<'EOF'
+
+Installed. Open a new terminal (or run: exec $SHELL), then try:
+
+    sd <Tab>                 list the commands
+    sd get -q <Tab>          pick a quality, then paste the URL when asked
+    sd doctor                check everything again at any time
+EOF

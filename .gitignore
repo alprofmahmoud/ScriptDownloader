@@ -1,24 +1,23 @@
-download_history_file.json
-url.txt
-test_file.py
-t.py
-save_status.py
-reels/
-old_url.py
-output_old.py
-lct.txt
-main_sdvb_py.py
-download_manager.py
-downloader.py
-__pycache__/
-*/__pycache__/
-**/__pycache__/
-/utils/__pycache__/
-./utils/__pycache__/*
-url
-urls.txt
-file_test.py
-locations.txt
-/data
-extract_info_playlist.py
+# Your data: never commit it
+data/
+.env
+.env_sdv
+.env.*
+!.env.example
 
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Virtualenv
+.venv/
+venv/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
