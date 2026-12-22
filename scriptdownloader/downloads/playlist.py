@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional
 
 import yt_dlp
 
@@ -20,6 +20,7 @@ from .choices import ChoiceResolver
 from .core import DownloadCore
 from .models import DownloadChoices, DownloadJob, DownloadPreferences
 from .options import DEFAULT_FILENAME_TEMPLATE, build_ydl_options, escape_template
+from .ranges import resolve_range
 
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*]')
 
@@ -61,19 +62,6 @@ class PlaylistDownloader:
         except Exception as exc:  # noqa: BLE001
             print(f"Could not fetch playlist info: {exc}")
             return PlaylistInfo(title=None, total=None)
-
-    def _resolve_range(
-        self, start: Optional[int], end: Optional[int], total: Optional[int]
-    ) -> Tuple[int, int]:
-        if start is None:
-            start = self._prompter.ask_int("Start playlist video number", default=1, minimum=1)
-        if end is None:
-            end = self._prompter.ask_int("End playlist video number", default=total, minimum=start)
-        if start < 1:
-            raise InputError("Start number must be 1 or greater.")
-        if end < start:
-            raise InputError("End number must be greater than or equal to the start number.")
-        return start, end
 
     def _run(
         self,
@@ -122,7 +110,7 @@ class PlaylistDownloader:
             self._queries, self._display, url,
             kind="playlist", live_title=info.title, live_total=info.total,
         )
-        start, end = self._resolve_range(start, end, info.total)
+        start, end = resolve_range(self._prompter, start, end, info.total)
 
         choices = self._resolver.resolve(preferences)
         template = f"%(playlist_title)s{os.sep}{DEFAULT_FILENAME_TEMPLATE}"
@@ -157,7 +145,7 @@ class PlaylistDownloader:
         info = self.fetch_info(url)
         series_name = sanitize_for_filesystem(info.title or "Unknown Series")
         print(f"Series: {series_name} ({year}), Season {season} — {info.total or 'N/A'} episodes found")
-        start, end = self._resolve_range(start, end, info.total)
+        start, end = resolve_range(self._prompter, start, end, info.total)
 
         choices = self._resolver.resolve(preferences)
         series_label = escape_template(f"{series_name} ({year})")

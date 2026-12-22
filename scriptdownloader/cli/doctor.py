@@ -1,4 +1,4 @@
-"""``sd doctor``: verify the installation and explain how to fix what is wrong."""
+"""``sdv doctor``: verify the installation and explain how to fix what is wrong."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def check_data_dir(settings: Settings) -> List[Check]:
         probe.unlink()
         results.append(Check(OK, "Data folder", str(settings.data_dir)))
     except OSError as exc:
-        results.append(Check(FAIL, "Data folder", f"{settings.data_dir}: {exc}", "Fix permissions or set SD_DATA_DIR."))
+        results.append(Check(FAIL, "Data folder", f"{settings.data_dir}: {exc}", "Fix permissions or set SDV_DATA_DIR."))
         return results
 
     history = settings.history_file
@@ -165,10 +165,10 @@ def check_cloud(settings: Settings, offline: bool) -> List[Check]:
 
 
 def check_launcher() -> Check:
-    path = shutil.which("sd")
+    path = shutil.which("sdv")
     if path:
-        return Check(OK, "`sd` command", path)
-    return Check(WARN, "`sd` command", "not on PATH", "Run: sd setup   (or ./install.sh)")
+        return Check(OK, "`sdv` command", path)
+    return Check(WARN, "`sdv` command", "not on PATH", "Run: sdv setup   (or ./install.sh)")
 
 
 def check_completion(settings: Settings, shell: str, home: Path) -> Check:
@@ -180,13 +180,13 @@ def check_completion(settings: Settings, shell: str, home: Path) -> Check:
         return f"reinstalled {shell} completion"
 
     if stamped is None:
-        return Check(WARN, name, "not installed", "Run: sd completion install", fix=reinstall)
+        return Check(WARN, name, "not installed", "Run: sdv completion install", fix=reinstall)
     if stamped != spec_fingerprint():
-        return Check(WARN, name, "installed but out of date", "Run: sd completion install", fix=reinstall)
+        return Check(WARN, name, "installed but out of date", "Run: sdv completion install", fix=reinstall)
     rc = setup.rc_file(shell, home)
     if rc is not None and not setup.has_block(rc, "completion"):
         return Check(WARN, name, f"script present but {rc.name} does not load it",
-                     "Run: sd completion install", fix=reinstall)
+                     "Run: sdv completion install", fix=reinstall)
     return Check(OK, name, "installed and up to date")
 
 
@@ -214,7 +214,7 @@ def render(checks: List[Check]) -> None:
 
 def run(args, settings: Settings) -> int:
     home = Path.home()
-    print(f"sd doctor — ScriptDownloader {__version__}\n")
+    print(f"sdv doctor — ScriptDownloader {__version__}\n")
     checks = collect(settings, args.offline, home)
     render(checks)
 
@@ -234,5 +234,5 @@ def run(args, settings: Settings) -> int:
     warnings = sum(check.status == WARN for check in checks)
     print(f"\n{len(checks) - failures - warnings} ok · {warnings} warning(s) · {failures} problem(s)")
     if (warnings or failures) and not args.fix and any(c.fix for c in checks if c.status != OK):
-        print("Tip: `sd doctor --fix` repairs permissions and tab completion for you.")
+        print("Tip: `sdv doctor --fix` repairs permissions and tab completion for you.")
     return 1 if failures else 0

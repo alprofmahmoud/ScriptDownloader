@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Backwards-compatible entry point: ``python main_sd.py`` behaves like ``sd``.
+"""Backwards-compatible entry point: ``python main_sd.py`` behaves like ``sdv``.
 
-Prefer the installed ``sd`` command (see ./install.sh).
+Prefer the installed ``sdv`` command (see ./install.sh).
 """
 
 import sys

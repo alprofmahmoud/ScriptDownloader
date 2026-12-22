@@ -50,7 +50,7 @@ class SupabaseClient:
             self._announced = True
             self._notify(
                 "SUPABASE_URL / SUPABASE_KEY not configured — using the local "
-                "history only (no cloud sync). Run `sd doctor` for details."
+                "history only (no cloud sync). Run `sdv doctor` for details."
             )
         return False
 
@@ -131,7 +131,7 @@ class SupabaseClient:
             return False
 
     def ping(self) -> Tuple[bool, str]:
-        """Check credentials and table access. Used by ``sd doctor``."""
+        """Check credentials and table access. Used by ``sdv doctor``."""
         if not self.enabled:
             return False, "SUPABASE_URL / SUPABASE_KEY are not set"
         try:

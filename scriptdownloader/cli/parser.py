@@ -58,7 +58,7 @@ def _add_command(subparsers: Any, command: Command) -> None:
         **kwargs,
     )
     if command.is_group:
-        for option in group_options(command):  # e.g. `sd history -s finished` == `sd history list -s finished`
+        for option in group_options(command):  # e.g. `sdv history -s finished` == `sdv history list -s finished`
             _add_option(parser, option)
         nested = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
         for child in command.subcommands:
@@ -72,16 +72,16 @@ def _add_command(subparsers: Any, command: Command) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="sd",
+        prog="sdv",
         description="ScriptDownloader — download videos with yt-dlp, keep a synced history.",
         epilog=(
-            "Run `sd <command> --help` for the options of a command.\n"
-            "Tab completion:  sd setup      Health check:  sd doctor"
+            "Run `sdv <command> --help` for the options of a command.\n"
+            "Tab completion:  sdv setup      Health check:  sdv doctor"
         ),
         formatter_class=_formatter,
         allow_abbrev=False,
     )
-    parser.add_argument("-V", "--version", action="version", version=f"sd {__version__}")
+    parser.add_argument("-V", "--version", action="version", version=f"sdv {__version__}")
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
     for command in COMMANDS:
         _add_command(subparsers, command)

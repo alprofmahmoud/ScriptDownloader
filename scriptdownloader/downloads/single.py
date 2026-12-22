@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Optional
 
 from ..cli.prompts import Prompter
-from ..constants import Status
+from ..constants import CHANNEL_ENTRY_TYPE, Status
 from ..errors import InputError
 from ..history.query_manager import QueryManager
+from ..history.repository import Entry
 from ..ui.display import DisplayQuery
 from ..ui.status_box import show_history_box
 from ..utils.locations import shorten_path_for_display
@@ -16,6 +17,15 @@ from .choices import ChoiceResolver
 from .core import DownloadCore
 from .models import DownloadJob, DownloadPreferences
 from .options import build_ydl_options
+
+
+def rerun_hint(entry: Entry) -> str:
+    """Which command re-runs a playlist-like history entry (it has no single URL to redo)."""
+    if entry.get("entry_type") == CHANNEL_ENTRY_TYPE:
+        return f"Re-run it with: sdv channel {entry.get('channel_url')}"
+    if entry.get("season") is not None:
+        return f"Re-run it with: sdv season {entry.get('playlist_url')}"
+    return f"Re-run it with: sdv playlist {entry.get('playlist_url')}"
 
 
 class SingleDownloader:
@@ -85,9 +95,7 @@ class SingleDownloader:
             raise InputError(f"No history entry with ID {entry_id}.")
         url = entry.get("url")
         if not url:
-            raise InputError(
-                f"ID {entry_id} is a playlist. Re-run it with: sd playlist {entry.get('playlist_url')}"
-            )
+            raise InputError(f"ID {entry_id} is not a single video. {rerun_hint(entry)}")
 
         stored_format = entry.get("format_id")
         preferences = DownloadPreferences(

@@ -1,1 +1,1 @@
-"""The classic numbered menus, kept as ``sd menu``."""
+"""The classic numbered menus, kept as ``sdv menu``."""

@@ -3,7 +3,7 @@
 A command-line video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp). You type a command, pick your options with **Tab completion**, and the tool asks for the URL afterwards. Every download is recorded in a history that can be **synced across devices with Supabase**.
 
 ```text
-$ sd get -q 720p -o ~/Videos
+$ sdv get -q 720p -o ~/Videos
 Cloud sync: local history is up to date with Supabase.
 Enter URL (or 'q' to quit): https://youtu.be/dQw4w9WgXcQ
 +----+------------------------------------------+
@@ -14,12 +14,15 @@ Enter URL (or 'q' to quit): https://youtu.be/dQw4w9WgXcQ
 
 ## Highlights
 
-- **Command-first workflow** — `sd get`, `sd playlist`, `sd series`, `sd batch`, `sd subs`, `sd formats`, `sd history`. Anything you leave out (URL, quality, folder) is asked for, with Tab completion inside the prompt.
+- **Command-first workflow** — `sdv get`, `sdv playlist`, `sdv series`, `sdv batch`, `sdv subs`, `sdv formats`, `sdv history`. Anything you leave out (URL, quality, folder) is asked for, with Tab completion inside the prompt.
 - **Tab completion with descriptions** for Bash, Zsh and Fish: commands, options, quality presets, saved folders and history IDs.
-- **One-command install** (`./install.sh`) and **`sd doctor`** to verify the whole setup and fix the common problems.
+- **One-command install** (`./install.sh`) and **`sdv doctor`** to verify the whole setup and fix the common problems.
 - **History you can trust** — local JSON file (atomic writes, automatic `.bak`, corrupt files are quarantined, never overwritten) mirrored to Supabase.
 - **Duplicate protection** — a video already in your history is skipped (`--force` overrides).
 - **Playlists and TV series** — ranges, a folder per playlist, and Jellyfin-style naming (`Show (2021)/Season 01/Show (2021) S01E03 - Title.mp4`).
+- **TV-show mode** — `sdv season` turns a playlist into one season of its channel and `sdv channel` downloads a whole channel (one season per playlist), both as `Show/Season NN` with `tvshow.nfo`, `season.nfo`, one `.nfo` per episode and season posters for Jellyfin.
+- **Study notes** — `sdv prepare` turns a video's subtitles into timestamped chunk files plus a `meta.json`, with **naming rules you define** (templates, separator, case) and output in the same folder you pick for downloads.
+- **Pluggable features** — each extra capability is a small package that adds its commands, handlers and menu entries in one place; adding or removing one touches a single line (see [Development](#development)).
 - **Scriptable** — every prompt has a flag, `--yes` never blocks, exit codes are meaningful, and it works over SSH, in Termux and in Docker.
 
 ## Quick start
@@ -30,8 +33,8 @@ cd ScriptDownloader
 ./install.sh
 exec $SHELL            # reload the shell so Tab completion is active
 
-sd doctor              # check everything
-sd get -q <Tab>        # best  720p  480p  audio   (each with a description)
+sdv doctor              # check everything
+sdv get -q <Tab>        # best  720p  480p  audio   (each with a description)
 ```
 
 ## Requirements
@@ -58,16 +61,16 @@ Platforms: Linux (Debian/Ubuntu tested as the primary target), Termux on Android
 It is safe to re-run. It will:
 
 1. create a virtualenv in `./.venv` and install the package in editable mode (your edits take effect immediately);
-2. link the `sd` command into `~/.local/bin` (inside Termux: `$PREFIX/bin`, which is already on `PATH`);
+2. link the `sdv` command into `~/.local/bin` (inside Termux: `$PREFIX/bin`, which is already on `PATH`);
 3. add that folder to `PATH` in your shell startup file if needed;
 4. install Tab completion for your shell;
-5. run `sd doctor`.
+5. run `sdv doctor`.
 
-Everything it adds to `~/.bashrc` / `~/.zshrc` sits inside clearly marked `# >>> sd (...) >>>` blocks, so it can be removed cleanly.
+Everything it adds to `~/.bashrc` / `~/.zshrc` sits inside clearly marked `# >>> sdv (...) >>>` blocks, so it can be removed cleanly.
 
 | Option | Effect |
 |---|---|
-| `--bin-dir DIR` | Where to link `sd` (default `~/.local/bin`) |
+| `--bin-dir DIR` | Where to link `sdv` (default `~/.local/bin`) |
 | `--shell bash\|zsh\|fish\|all` | Shell(s) to configure (default: detected from `$SHELL`) |
 | `--no-completion` | Skip Tab completion |
 | `--no-modify-rc` | Do not edit `~/.bashrc` / `~/.zshrc` (nothing is changed except the files the installer owns) |
@@ -81,19 +84,19 @@ Your history and downloads are **never** touched by install or uninstall.
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e .
-sd setup               # link the command, fix PATH, install completion
+sdv setup               # link the command, fix PATH, install completion
 ```
 
-`python main_sd.py` still works from the project folder and behaves exactly like `sd`.
+`python main_sd.py` still works from the project folder and behaves exactly like `sdv`.
 
 ### Docker
 
 Inside a container there is usually no TTY, so pass flags (and `-y`) instead of relying on prompts:
 
 ```bash
-docker run --rm -v "$PWD/downloads:/downloads" -v sd-data:/data \
-  -e SD_DATA_DIR=/data my-image \
-  sd get https://youtu.be/dQw4w9WgXcQ -q 720p -o /downloads -y
+docker run --rm -v "$PWD/downloads:/downloads" -v sdv-data:/data \
+  -e SDV_DATA_DIR=/data my-image \
+  sdv get https://youtu.be/dQw4w9WgXcQ -q 720p -o /downloads -y
 ```
 
 ### Uninstall
@@ -104,13 +107,13 @@ docker run --rm -v "$PWD/downloads:/downloads" -v sd-data:/data \
 
 ## Usage
 
-The shape of every command is the same: **`sd <command> [options] [URL]`**. The URL is optional — leave it out and you will be asked for it after the options are applied.
+The shape of every command is the same: **`sdv <command> [options] [URL]`**. The URL is optional — leave it out and you will be asked for it after the options are applied.
 
 ```bash
-sd get -q 720p -o ~/Videos            # pick options first, paste the URL when asked
-sd get https://youtu.be/dQw4w9WgXcQ   # or give everything up front
-sd playlist -s 1 -e 10 -q 480p        # videos 1..10 of a playlist
-sd history list -s finished           # what did I download?
+sdv get -q 720p -o ~/Videos            # pick options first, paste the URL when asked
+sdv get https://youtu.be/dQw4w9WgXcQ   # or give everything up front
+sdv playlist -s 1 -e 10 -q 480p        # videos 1..10 of a playlist
+sdv history list -s finished           # what did I download?
 ```
 
 ### How missing values are handled
@@ -127,19 +130,22 @@ For each value the order is: **flag → prompt → default**.
 
 | Command | What it does |
 |---|---|
-| `sd get [URL]` | Download a single video |
-| `sd formats [URL]` | List the formats a video offers (nothing is downloaded or recorded) |
-| `sd subs [URL]` | Download subtitles only |
-| `sd playlist [URL]` | Download a playlist, or a range of it, into `<folder>/<playlist title>/` |
-| `sd series [URL]` | Download a playlist as a TV series in Jellyfin layout |
-| `sd batch` | Download every URL in a queue file, one after another |
-| `sd history …` | Browse and manage the history (`list`, `redo`, `rm`, `sync`, `export`) |
-| `sd menu` | The classic numbered menus |
-| `sd doctor` | Health check |
-| `sd setup` | Link the `sd` command, fix `PATH`, install Tab completion |
-| `sd completion` | Print or install shell completion |
+| `sdv get [URL]` | Download a single video |
+| `sdv formats [URL]` | List the formats a video offers (nothing is downloaded or recorded) |
+| `sdv subs [URL]` | Download subtitles only |
+| `sdv playlist [URL]` | Download a playlist, or a range of it, into `<folder>/<playlist title>/` |
+| `sdv series [URL]` | Download a playlist as a TV series in Jellyfin layout |
+| `sdv batch` | Download every URL in a queue file, one after another |
+| `sdv season [URL]` | Download a playlist as one season of its channel (`Show/Season NN` + NFO files) |
+| `sdv channel [URL]` | Download a whole channel: one season per playlist, optional Season 00 for uploads in no playlist |
+| `sdv prepare [URL]` | Turn subtitles into chunk files + `meta.json` for study notes, with your own naming rules |
+| `sdv history …` | Browse and manage the history (`list`, `redo`, `rm`, `sync`, `export`) |
+| `sdv menu` | The classic numbered menus |
+| `sdv doctor` | Health check |
+| `sdv setup` | Link the `sdv` command, fix `PATH`, install Tab completion |
+| `sdv completion` | Print or install shell completion |
 
-Run `sd <command> --help` for the full text and examples of any command.
+Run `sdv <command> --help` for the full text and examples of any command.
 
 ### Options
 
@@ -149,9 +155,9 @@ Run `sd <command> --help` for the full text and examples of any command.
 |---|---|
 | `--offline` | Skip Supabase; use the local history only |
 | `-y`, `--yes` | Never prompt: use defaults and answer yes |
-| `--debug` | Show full tracebacks on errors (or set `SD_DEBUG=1`) |
+| `--debug` | Show full tracebacks on errors (or set `SDV_DEBUG=1`) |
 | `-h`, `--help` | Show help |
-| `-V`, `--version` | Show the version (`sd --version`) |
+| `-V`, `--version` | Show the version (`sdv --version`) |
 
 **Download options** — `get`, `playlist`, `series`, `batch`
 
@@ -163,6 +169,26 @@ Run `sd <command> --help` for the full text and examples of any command.
 | `-t`, `--thumbnail` | Embed the video thumbnail in the file |
 | `-A`, `--mobile-ua` | Send a mobile browser User-Agent (helps with some restricted sites) |
 | `-U`, `--user-agent` | Send a custom User-Agent |
+
+`season` and `channel` accept the same options except `--thumbnail` (the season image is saved as `poster.jpg` instead).
+
+**`sdv prepare` options** — details in [Study notes](#study-notes-sdv-prepare)
+
+| Group | Option | Description |
+|---|---|---|
+| Source | `--course-id` | Course ID, e.g. `L3-Missing` (asked if omitted); keeps its capitalisation in names |
+| Source | `-o`, `--output` | Output folder — chosen exactly like a download folder |
+| Source | `-l`, `--lang` | Subtitle language (default `en`) |
+| Source | `--only` | Only these video numbers, e.g. `3,5-7` |
+| Source | `--force` | Redo videos that already have a `meta.json` (also a manual split) |
+| Source | `--auto` | Accept auto-generated subtitles without asking |
+| Source | `--block-seconds` | One timestamp per about N seconds of text (default 20) |
+| Splitting | `--chunk-min`, `--max-chunk-min`, `--min-tail-min` | Piece length (10), ranges kept whole up to (20), shortest allowed leftover (5), all in minutes |
+| Network | `--cookies`, `--cookies-from-browser` | Fix YouTube's "confirm you're not a bot" error |
+| Network | `--sleep-requests`, `--sleep-interval`, `--max-sleep-interval` | Pauses between requests / videos |
+| Naming | `--name-template`, `--layout`, `--chunk-name` | Templates for the video folder, the folders above it and the chunk files |
+| Naming | `--separator`, `--case`, `--lecture-prefix`, `--max-title-length` | How a title becomes a name |
+| Naming | `--save-rules`, `--show-rules`, `--reset-rules` | Keep, inspect or forget your naming rules |
 
 **Per command**
 
@@ -178,6 +204,10 @@ Run `sd <command> --help` for the full text and examples of any command.
 | `batch` | `--file` | URL list to consume (default `data/pending_urls.txt`) |
 | `batch` | `--ask-each` | Ask quality and folder again for every URL |
 | `batch` | `--list-formats` | Print the available formats before each download |
+| `season`, `channel` | `--show-name` | Show (folder) name; default: the channel name |
+| `season`, `channel` | `--duplicates` | `ask` (default), `skip` or `download` for videos that are already finished elsewhere |
+| `season` | `-s`, `--start` / `-e`, `--end` | First / last video number (defaults: 1 / all) |
+| `channel` | `--specials` / `--no-specials` | Also download (or leave) the videos that are in no playlist (Season 00); asked if omitted |
 | `history list` | `-s`, `--status` | `incomplete` (default), `finished`, `error`, `downloading`, `all` |
 | `history list` | `-n`, `--limit` | Show only the latest N entries |
 | `history list` | `--no-pager` | Print the table instead of paging it |
@@ -189,46 +219,118 @@ Run `sd <command> --help` for the full text and examples of any command.
 | `setup` | `--bin-dir`, `--shell`, `--no-completion`, `--no-modify-rc`, `--uninstall` | As for `install.sh` |
 | `completion` | `--shell` | Shell for `install` / `uninstall` |
 
-Bare `sd history` is the same as `sd history list`, and accepts the same options. Put flags **after** the sub-command (`sd history rm 12 -y`).
+Bare `sdv history` is the same as `sdv history list`, and accepts the same options. Put flags **after** the sub-command (`sdv history rm 12 -y`).
 
 ### Recipes
 
 ```bash
-sd get -q audio -t                           # audio only, then paste the URL
-sd get https://… --force                     # re-download something already in history
-sd formats https://…                         # see what is available first
-sd subs https://… -l en -o ~/Subs            # English subtitles only
-sd playlist https://… -s 5 -e 12 -q 480p     # part of a playlist
-sd series https://… --year 2021 --season 2   # Jellyfin layout, season 2
-sd history list -s error                     # what failed?
-sd history redo 17                           # retry entry 17
-sd history export ~/backup.json              # manual backup
+sdv get -q audio -t                           # audio only, then paste the URL
+sdv get https://… --force                     # re-download something already in history
+sdv formats https://…                         # see what is available first
+sdv subs https://… -l en -o ~/Subs            # English subtitles only
+sdv playlist https://… -s 5 -e 12 -q 480p     # part of a playlist
+sdv series https://… --year 2021 --season 2   # Jellyfin layout, season 2
+sdv season https://… --duplicates skip       # one playlist as a season of its channel
+sdv channel https://youtube.com/@name --specials   # whole channel, uploads in no playlist as Season 00
+sdv prepare https://… --course-id L3-Missing -o ~/Study --auto   # subtitles -> study chunks
+sdv history list -s error                     # what failed?
+sdv history redo 17                           # retry entry 17
+sdv history export ~/backup.json              # manual backup
 ```
 
 ### Batch downloads
 
-`sd batch` reads URLs (one per line) from `data/pending_urls.txt`, or from `--file`. **URLs are consumed**: each one is removed from the file as it starts, so the file always shows what is left, and pressing Ctrl+C stops the batch while keeping the remaining URLs. Quality and folder are chosen once and reused unless you pass `--ask-each`.
+`sdv batch` reads URLs (one per line) from `data/pending_urls.txt`, or from `--file`. **URLs are consumed**: each one is removed from the file as it starts, so the file always shows what is left, and pressing Ctrl+C stops the batch while keeping the remaining URLs. Quality and folder are chosen once and reused unless you pass `--ask-each`.
+
+## TV-show mode: `sdv season` and `sdv channel`
+
+Both commands download into a layout Jellyfin understands and write the metadata next to the videos. (`sdv series`, the older layout, is unchanged.)
+
+```text
+<download folder>/
+└── <Channel name>/
+    ├── tvshow.nfo                      show name = channel name (created once)
+    ├── seasons.json                    playlist id -> season number
+    ├── Season 01/
+    │   ├── 001 - First video [id].mp4  + .nfo + .info.json
+    │   ├── season.nfo                  season name = playlist title
+    │   └── poster.jpg  landscape.jpg   playlist thumbnail
+    ├── Season 02/
+    └── Season 00/                      "Specials": uploads that are in no playlist (optional)
+```
+
+Add the download folder to Jellyfin as a **Shows** library.
+
+- **`sdv season URL`** — one playlist becomes one season. A video link that contains `list=` works too. The season number is stable: a playlist keeps its number in `seasons.json` (even if renamed); a new one gets *highest existing season + 1*.
+- **`sdv channel URL`** — every playlist of the channel (`youtube.com/@name`, `/channel/ID`, `/c/name`, `/user/name`) becomes a season. The tool lists the plan and asks to confirm. With `--specials`, videos that belong to no playlist go to `Season 00`, numbered by upload date.
+- **The channel name** comes from yt-dlp (also for a playlist link). Override it with `--show-name`; if it is unknown you are asked.
+- **Duplicates** — a video already *finished* elsewhere in the history (another playlist, season or a single download) is handled by `--duplicates`: `ask` (default; non-interactive runs skip), `skip` or `download`. A video finished inside the *same* playlist is never asked about again, so re-running a season does not repeat questions.
+- **History** — each playlist keeps its normal entry (now with `show_name`, `season`, `season_dir`) and a channel run adds one small summary entry (`sdv history` shows it by its channel URL). Both sync to Supabase like everything else.
+- A season is `finished` only when every available video arrived; otherwise it is `error` and you can simply run the command again (finished videos are skipped).
+
+## Study notes: `sdv prepare`
+
+`sdv prepare` downloads a video's (or playlist's) **subtitles** and splits them into timestamped text chunks, one folder per video:
+
+```text
+<output folder>/<course>/<playlist>/_chunks/<course>-Lec01-<title>/
+├── chunk01.txt        "Video: … / Part 1/3 | 00:00 - 10:00 | label" then [mm:ss] text blocks
+├── chunk02.txt
+└── meta.json          course, playlist, video number, title, url, subtitle type, split mode, chunks
+```
+
+- **Where the files go.** The output folder is chosen exactly like a download folder: `-o/--output`, otherwise you are asked (Tab completes your saved folders), otherwise `~/Downloads`. There is no fixed `course_chunk_10` folder any more.
+- **Splitting.** Chapters are used when the video has them, otherwise the whole video is one range. A range up to `--max-chunk-min` (20) stays whole; a longer one is cut every `--chunk-min` (10) minutes, and a leftover shorter than `--min-tail-min` (5) joins the previous piece (24 min → 10 + 14).
+- **Existing work is protected.** A folder that already has a `meta.json` is skipped (it may hold a manual split) unless you pass `--force`.
+- **Auto-generated captions** are used only with `--auto` or after you answer *yes*; manual subtitles always win.
+
+### Naming rules
+
+Every name `sdv prepare` creates comes from a rule you can change. Defaults reproduce the study-assistant convention.
+
+| Rule | Option | Default | Placeholders / values |
+|---|---|---|---|
+| Video folder (and note) name | `--name-template` | `{course}-Lec{no:02d}-{title}` | `{course}` `{no}` `{title}` `{playlist}` — `{no}` is required |
+| Folders above it | `--layout` | `{course}/{playlist}/_chunks` | `{course}` `{playlist}` (relative path, use `/`) |
+| Chunk files | `--chunk-name` | `chunk{n:02d}` | `{n}` — `.txt` is added |
+| Word separator | `--separator` | `-` | one character, e.g. `_` |
+| Letter case | `--case` | `lower` | `lower`, `keep` |
+| Leading "Lecture 3:" | `--lecture-prefix` | `strip` | `strip`, `keep` |
+| Longest title part | `--max-title-length` | `120` | at least 10 |
+
+```bash
+sdv prepare --show-rules                                   # what would be used, with an example path
+sdv prepare --name-template '{no:03d}_{course}_{title}' --separator _ --case keep --save-rules
+sdv prepare --layout '{playlist}' --chunk-name 'part-{n}'  # one-off, not saved
+sdv prepare --reset-rules                                  # back to the defaults
+```
+
+- Flags override the saved rules for that run only; `--save-rules` stores the rules of the command line (without a URL it only saves) in `<data>/prepare_rules.json`.
+- Rules are validated immediately: an unknown placeholder, a missing `{no}`/`{n}` or a layout like `/abs` or `../x` stops with a clear message. Rendered names can never contain path separators or `..`, so a title cannot write outside its folder.
+- `--course-id` only allows letters, digits, spaces, periods, underscores and hyphens, and keeps its capitalisation. An ID without an `L<number>` prefix works but prints a warning, because the note's `layer` field is read from it.
+
+If YouTube answers *"Sign in to confirm you're not a bot"*, run again with `--cookies cookies.txt` or `--cookies-from-browser firefox` (add `--only` to retry just the failed videos).
 
 ## Tab completion
 
-Press **Tab** after `sd` to see what you can type, with a short description of each choice:
+Press **Tab** after `sdv` to see what you can type, with a short description of each choice:
 
 ```text
-$ sd <Tab>
+$ sdv <Tab>
 get         -- Download a single video
 formats     -- List the formats a video offers
 playlist    -- Download a playlist (or a range of it)
 history     -- Browse and manage the download history
 ...
 
-$ sd get -q <Tab>
+$ sdv get -q <Tab>
 best   -- Best available quality
 720p   -- Medium quality (720p), recommended
 480p   -- Low quality (480p), saves space
 audio  -- Audio only
 
-$ sd get -o <Tab>          # your saved folders first, then directories
-$ sd history redo <Tab>    # history IDs
+$ sdv get -o <Tab>          # your saved folders first, then directories
+$ sdv history redo <Tab>    # history IDs
 ```
 
 The scripts are static, so pressing Tab is instant even on a phone — no Python is started. They are generated from the same command definition that builds `--help`, so they can never drift from the real options.
@@ -238,8 +340,8 @@ The scripts are static, so pressing Tab is instant even on a phone — no Python
 `./install.sh` already does this. To (re)install completion by itself:
 
 ```bash
-sd completion install                 # for the shell you are using
-sd completion install --shell all     # bash + zsh + fish
+sdv completion install                 # for the shell you are using
+sdv completion install --shell all     # bash + zsh + fish
 exec $SHELL                           # or open a new terminal
 ```
 
@@ -247,9 +349,9 @@ Where things go:
 
 | Shell | Script | Activated by |
 |---|---|---|
-| Bash | `~/.local/share/bash-completion/completions/sd` | a marked block in `~/.bashrc` (works with or without the `bash-completion` package) |
-| Zsh | `~/.zfunc/_sd` | a marked block in `~/.zshrc` that adds `~/.zfunc` to `fpath` |
-| Fish | `~/.config/fish/completions/sd.fish` | loaded automatically by Fish |
+| Bash | `~/.local/share/bash-completion/completions/sdv` | a marked block in `~/.bashrc` (works with or without the `bash-completion` package) |
+| Zsh | `~/.zfunc/_sdv` | a marked block in `~/.zshrc` that adds `~/.zfunc` to `fpath` |
+| Fish | `~/.config/fish/completions/sdv.fish` | loaded automatically by Fish |
 
 ### Install it by hand
 
@@ -257,40 +359,40 @@ If you prefer not to let the tool edit your startup files:
 
 ```bash
 # Bash — add to ~/.bashrc
-source <(sd completion bash)
+source <(sdv completion bash)
 
 # Zsh — add to ~/.zshrc (after compinit)
-source <(sd completion zsh)
+source <(sdv completion zsh)
 
 # Fish
-sd completion fish > ~/.config/fish/completions/sd.fish
+sdv completion fish > ~/.config/fish/completions/sdv.fish
 ```
 
 ### Check, update, remove
 
 ```bash
-sd doctor                    # reports "installed and up to date", "out of date" or "not installed"
-sd completion install        # run again after updating ScriptDownloader
-sd completion uninstall      # remove it
+sdv doctor                    # reports "installed and up to date", "out of date" or "not installed"
+sdv completion install        # run again after updating ScriptDownloader
+sdv completion uninstall      # remove it
 ```
 
 ### Troubleshooting completion
 
 | Symptom | Fix |
 |---|---|
-| Nothing happens on Tab | Open a **new** terminal (or `exec $SHELL`). Then `sd doctor`. |
-| Completion works but is missing new options | It is out of date: `sd completion install`. |
+| Nothing happens on Tab | Open a **new** terminal (or `exec $SHELL`). Then `sdv doctor`. |
+| Completion works but is missing new options | It is out of date: `sdv completion install`. |
 | Descriptions are not shown | Bash shows descriptions when there are several candidates; with a single match it just completes it. Zsh and Fish show them in their own menus. |
-| `sd: command not found` | Run `sd setup`, or add `~/.local/bin` to `PATH`. |
-| Zsh: `command not found: compdef` | Add `autoload -Uz compinit && compinit` to `~/.zshrc` before the `sd` block. |
+| `sdv: command not found` | Run `sdv setup`, or add `~/.local/bin` to `PATH`. |
+| Zsh: `command not found: compdef` | Add `autoload -Uz compinit && compinit` to `~/.zshrc` before the `sdv` block. |
 
 > Bash completion is covered by automated tests (the real script is run in Bash). The Zsh and Fish scripts are generated from the same definition, but are not exercised by the test suite — if one misbehaves on your machine, please open an issue with your shell version.
 
-## `sd doctor`
+## `sdv doctor`
 
 ```text
-$ sd doctor
-sd doctor — ScriptDownloader 2.0.0
+$ sdv doctor
+sdv doctor — ScriptDownloader 2.0.0
 
   ✔ Python — 3.12.3
   ✔ yt-dlp — 2026.x
@@ -299,17 +401,17 @@ sd doctor — ScriptDownloader 2.0.0
   ! Credentials file — /home/me/.env_sdv is readable by other users (mode 644)
       → Run: chmod 600 /home/me/.env_sdv
   ✔ Supabase — connected, table download_history is readable
-  ✔ `sd` command — /home/me/.local/bin/sd
+  ✔ `sdv` command — /home/me/.local/bin/sdv
   ✔ Tab completion (bash) — installed and up to date
 
 12 ok · 1 warning(s) · 0 problem(s)
 ```
 
-It checks: Python version, the required packages, `ffmpeg`/`ffprobe`, that the data and download folders are writable, that the history file is valid JSON, the permissions of your credentials file, a **live connection test** to Supabase (skipped with `--offline`), that `sd` is on `PATH`, and that Tab completion is installed and current.
+It checks: Python version, the required packages, `ffmpeg`/`ffprobe`, that the data and download folders are writable, that the history file is valid JSON, the permissions of your credentials file, a **live connection test** to Supabase (skipped with `--offline`), that `sdv` is on `PATH`, and that Tab completion is installed and current.
 
-Statuses: `✔` ok · `!` warning (works, but worth fixing) · `✘` problem. The exit code is `1` only when there is a problem, so it can be used in scripts. `sd doctor --fix` applies the safe repairs for you (tightens `~/.env_sdv` permissions, reinstalls Tab completion).
+Statuses: `✔` ok · `!` warning (works, but worth fixing) · `✘` problem. The exit code is `1` only when there is a problem, so it can be used in scripts. `sdv doctor --fix` applies the safe repairs for you (tightens `~/.env_sdv` permissions, reinstalls Tab completion).
 
-`sd doctor` is deliberately written so that it still runs when a dependency is missing — that is exactly when you need it.
+`sdv doctor` is deliberately written so that it still runs when a dependency is missing — that is exactly when you need it.
 
 ## History and Supabase sync
 
@@ -324,7 +426,7 @@ Set it up once (details in [SUPABASE_SETUP.md](SUPABASE_SETUP.md)):
 
 ```bash
 cp .env.example ~/.env_sdv && chmod 600 ~/.env_sdv    # then fill in the two values
-sd doctor                                             # confirms the connection
+sdv doctor                                             # confirms the connection
 ```
 
 Use the **anon public key**, never the `service_role` key, and keep `~/.env_sdv` private.
@@ -336,58 +438,63 @@ Safety net for your history:
 | Atomic writes | Written to a temp file, then swapped in; protected by a file lock |
 | Corrupt file | Moved to `download_history.json.corrupt-<time>`, never overwritten |
 | Pre-merge backup | `download_history.json.bak` before each cloud merge |
-| Manual backup | `sd history export [FILE]` |
+| Manual backup | `sdv history export [FILE]` |
 
 ## Configuration and files
 
 | Item | Location |
 |---|---|
 | Credentials | `~/.env_sdv` (`SUPABASE_URL`, `SUPABASE_KEY`) — wins over exported environment variables |
-| Data folder | `<project>/data` when run from a checkout (so existing history keeps working), otherwise `~/.local/share/scriptdownloader`. Override with `SD_DATA_DIR`. |
+| Data folder | `<project>/data` when run from a checkout (so existing history keeps working), otherwise `~/.local/share/scriptdownloader`. Override with `SDV_DATA_DIR`. |
 | History | `<data>/download_history.json` |
 | Saved folders | `<data>/locations.txt` (the 12 most recent; used for Tab completion) |
 | Batch queue | `<data>/pending_urls.txt` |
+| Naming rules for `sdv prepare` | `<data>/prepare_rules.json` (only after `--save-rules`) |
 | Default download folder | `~/Downloads` (Termux: pass `-o /sdcard/Download` to use shared storage) |
 
 | Environment variable | Effect |
 |---|---|
-| `SD_DATA_DIR` | Move the data folder |
-| `SD_DEBUG=1` | Same as `--debug` |
+| `SDV_DATA_DIR` | Move the data folder |
+| `SDV_DEBUG=1` | Same as `--debug` |
 | `NO_COLOR` | Disable colours |
 
 ## Coming from the numbered menu
 
-The menu is still available as `sd menu`, but every entry now has a command:
+The menu is still available as `sdv menu`, but every entry now has a command:
 
 | Old menu entry | Command |
 |---|---|
-| Show Format List | `sd formats` |
-| Quick Download | `sd get` |
-| Download Thumbnails | `sd get -t` |
-| Show Incomplete Downloads | `sd history` |
-| Show Completed Downloads | `sd history list -s finished` |
-| Download Subtitles | `sd subs` |
-| Download by ID | `sd history redo ID` |
-| Delete by ID | `sd history rm ID` |
-| Playlist Download | `sd playlist` |
-| Download TV Series (Jellyfin) | `sd series` |
-| Download by User Agent | `sd get -A` |
-| Load URLs from File → Show formats and download | `sd batch --ask-each --list-formats` |
-| Load URLs from File → Best format | `sd batch -q best` |
-| Load URLs from File → Select format | `sd batch` |
+| Show Format List | `sdv formats` |
+| Quick Download | `sdv get` |
+| Download Thumbnails | `sdv get -t` |
+| Show Incomplete Downloads | `sdv history` |
+| Show Completed Downloads | `sdv history list -s finished` |
+| Download Subtitles | `sdv subs` |
+| Download by ID | `sdv history redo ID` |
+| Delete by ID | `sdv history rm ID` |
+| Playlist Download | `sdv playlist` |
+| Download TV Series (Jellyfin) | `sdv series` |
+| Download by User Agent | `sdv get -A` |
+| Download Playlist as Season (Show/Season + NFO) | `sdv season` |
+| Download Channel (all playlists, Show/Season + NFO) | `sdv channel` |
+| Prepare Subtitle Chunks (new) | `sdv prepare` |
+| Load URLs from File → Show formats and download | `sdv batch --ask-each --list-formats` |
+| Load URLs from File → Best format | `sdv batch -q best` |
+| Load URLs from File → Select format | `sdv batch` |
 
 ## Development
 
 ```bash
 pip install -e ".[dev]"
-pytest                    # ~100 tests, no network needed
+pytest                    # ~180 tests, no network needed
 ```
 
 The suite never touches the network: `yt-dlp` and Supabase are replaced by fakes, and the Bash completion script is exercised for real by running it in Bash. If `yt-dlp` / `filelock` are not installed, tiny stand-ins are used, so the tests run anywhere.
 
 ```text
 scriptdownloader/
-├── cli/          command spec, parser, completion generators, prompts, doctor, setup, handlers
+├── cli/          command model + spec, parser, completion generators, prompts, doctor, setup, handlers
+├── features/     optional, pluggable features: channel/ (season, channel, NFO) and prepare/ (study chunks)
 ├── downloads/    single, playlist/series, subtitles, batch, yt-dlp options and the download core
 ├── history/      Supabase client, local+cloud repository, status recording, queries
 ├── ui/           colours, tables and boxes, pager, classic menus
@@ -396,18 +503,20 @@ scriptdownloader/
 └── config.py     settings and file layout
 ```
 
-To add or change an option, edit **only** `scriptdownloader/cli/spec.py`: the parser, `--help`, Tab completion and the `sd doctor` staleness check all follow. A test fails if the README does not mention a command or option, so the docs stay honest.
+**Adding a feature** = a package under `scriptdownloader/features/` that exposes a `FEATURE` (its commands, one handler each, optional classic-menu entries) plus one line in `features/__init__.py`. **Removing** it = delete the package and that line; commands, `--help`, Tab completion and menus follow automatically. See [SYSTEM_DESIGN_FEATURES.md](SYSTEM_DESIGN_FEATURES.md).
 
-For the architecture, data model, design decisions and known limitations, read [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
+To add or change an option of a core command, edit **only** `scriptdownloader/cli/spec.py` (a feature's options live in its own `spec.py`): the parser, `--help`, Tab completion and the `sdv doctor` staleness check all follow. A test fails if the README does not mention a command or option, so the docs stay honest.
+
+For the architecture, data model, design decisions and known limitations, read [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md); for the feature system and the channel / prepare features, [SYSTEM_DESIGN_FEATURES.md](SYSTEM_DESIGN_FEATURES.md).
 
 ## Troubleshooting
 
 | Problem | What to do |
 |---|---|
 | `ffmpeg was not found` | Install it (see Requirements). Without it, formats that need merging fail. |
-| `Invalid URL. Must start with http:// or https://` | Quote URLs that contain `&` in your shell: `sd get 'https://…&t=10'` |
-| "Already downloaded … Skipping" | The video id is in your history. `sd get URL --force` downloads it again. |
-| Cloud sync is skipped | `sd doctor` shows whether the credentials are missing, rejected (401/403) or the table is missing (404). |
+| `Invalid URL. Must start with http:// or https://` | Quote URLs that contain `&` in your shell: `sdv get 'https://…&t=10'` |
+| "Already downloaded … Skipping" | The video id is in your history. `sdv get URL --force` downloads it again. |
+| Cloud sync is skipped | `sdv doctor` shows whether the credentials are missing, rejected (401/403) or the table is missing (404). |
 | A download keeps failing | Update yt-dlp (`pip install -U yt-dlp` inside the virtualenv); sites change often. Try `-A` for sites that block desktop clients. |
 | Weird error | Re-run with `--debug` for the full traceback. |
 

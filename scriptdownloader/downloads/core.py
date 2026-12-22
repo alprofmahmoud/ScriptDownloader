@@ -82,6 +82,7 @@ class ProgressRecorder:
                     index=playlist_index,
                     count=info.get("n_entries"),
                     total_videos=self._job.playlist_total,
+                    extras=self._job.entry_extras,
                 ),
             )
 

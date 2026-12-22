@@ -20,6 +20,9 @@ class Status:
     INCOMPLETE = (ERROR, DOWNLOADING)
 
 
+#: ``entry_type`` of the summary entry written for a whole-channel download.
+CHANNEL_ENTRY_TYPE = "channel"
+
 MOBILE_USER_AGENT = (
     "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/120.0.6099.43 Mobile Safari/537.36"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional
 
-from ..constants import Status
+from ..constants import CHANNEL_ENTRY_TYPE, Status
 from .repository import Entry, HistoryRepository
 
 
@@ -73,6 +73,8 @@ class QueryManager:
             is_playlist = "playlist_count" in entry
             if is_playlist:
                 row["playlist_url"] = entry.get("playlist_url")
+            elif entry.get("entry_type") == CHANNEL_ENTRY_TYPE:
+                row["url"] = entry.get("channel_url", "N/A")
             else:
                 row["url"] = entry.get("url", "N/A")
             row["status"] = entry.get("status", "N/A")
@@ -86,6 +88,51 @@ class QueryManager:
             matching.append(row)
 
         return {"entries": matching, "has_playlist": has_playlist}
+
+    # -------------------------------------------------- show / season lookups
+    def get_playlist_entry(self, playlist_url: str) -> Optional[Entry]:
+        """The saved history entry of a playlist (local file), or ``None``."""
+        return next((e for e in self._repo.read_local() if e.get("playlist_url") == playlist_url), None)
+
+    def finished_elsewhere(self, exclude_playlist_url: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+        """``video_id -> summary`` of every video already finished somewhere in the history.
+
+        Videos that are finished inside ``exclude_playlist_url`` itself are left out, so
+        re-running a playlist never asks about its own videos again. One local read
+        answers a whole playlist (instead of one read per video).
+        """
+        entries = self._repo.read_local()
+        own_finished = set()
+        if exclude_playlist_url:
+            for entry in entries:
+                if entry.get("playlist_url") == exclude_playlist_url:
+                    own_finished.update(
+                        v.get("video_id") for v in entry.get("videos", [])
+                        if v.get("status") == Status.FINISHED and v.get("video_id")
+                    )
+
+        found: Dict[str, Dict[str, Any]] = {}
+        for entry in entries:
+            if exclude_playlist_url and entry.get("playlist_url") == exclude_playlist_url:
+                continue
+            video_id = entry.get("video_id")
+            if video_id and entry.get("status") == Status.FINISHED and video_id not in found:
+                found[video_id] = {
+                    "id": entry.get("id"),
+                    "location": entry.get("location"),
+                    "playlist_title": None,
+                    "is_playlist_video": False,
+                }
+            for video in entry.get("videos", []):
+                video_id = video.get("video_id")
+                if video_id and video.get("status") == Status.FINISHED and video_id not in found:
+                    found[video_id] = {
+                        "id": entry.get("id"),
+                        "location": video.get("location"),
+                        "playlist_title": entry.get("playlist_title"),
+                        "is_playlist_video": True,
+                    }
+        return {video_id: info for video_id, info in found.items() if video_id not in own_finished}
 
     # ------------------------------------------------------------------- by id
     def get_entry(self, entry_id: int) -> Optional[Entry]:

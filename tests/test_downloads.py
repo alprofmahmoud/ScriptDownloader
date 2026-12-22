@@ -9,7 +9,8 @@ from scriptdownloader.downloads.batch import BatchDownloader, PendingUrlQueue
 from scriptdownloader.downloads.core import DownloadCore, ProgressRecorder, classify_failure
 from scriptdownloader.downloads.models import DownloadChoices, DownloadJob, DownloadPreferences
 from scriptdownloader.downloads.options import build_ydl_options, escape_template, resolve_outtmpl
-from scriptdownloader.downloads.playlist import PlaylistDownloader, sanitize_for_filesystem
+from scriptdownloader.downloads.playlist import sanitize_for_filesystem
+from scriptdownloader.downloads.ranges import resolve_range
 from scriptdownloader.errors import InputError
 from scriptdownloader.history.repository import HistoryRepository
 from scriptdownloader.history.status_manager import StatusManager
@@ -197,21 +198,16 @@ def test_progress_recorder_routes_playlist_events(tmp_path):
 
 
 # --------------------------------------------------------------------- playlist
-def make_playlist_downloader(prompter):
-    return PlaylistDownloader(None, None, None, None, prompter)
-
-
 def test_range_prompts_use_total_as_default_end():
-    prompter = Prompter(interactive=False)
-    assert make_playlist_downloader(prompter)._resolve_range(None, None, 12) == (1, 12)
+    assert resolve_range(Prompter(interactive=False), None, None, 12) == (1, 12)
 
 
 def test_range_validation():
-    downloader = make_playlist_downloader(Prompter(interactive=False))
+    prompter = Prompter(interactive=False)
     with pytest.raises(InputError):
-        downloader._resolve_range(5, 2, 10)
+        resolve_range(prompter, 5, 2, 10)
     with pytest.raises(InputError):
-        downloader._resolve_range(0, 2, 10)
+        resolve_range(prompter, 0, 2, 10)
 
 
 def test_sanitize_for_filesystem():
@@ -295,3 +291,11 @@ def test_batch_skips_invalid_and_stops_on_cancel(tmp_path):
 def test_batch_empty_queue(tmp_path, capsys):
     ok, resolver, _, _ = run_batch(tmp_path, "", [])
     assert ok is False and resolver.calls == 0  # no prompts when there is nothing to do
+
+
+def test_rerun_hint_names_the_right_command():
+    from scriptdownloader.downloads.single import rerun_hint
+
+    assert "sdv channel https://c" in rerun_hint({"entry_type": "channel", "channel_url": "https://c"})
+    assert "sdv season https://p" in rerun_hint({"playlist_url": "https://p", "season": 2})
+    assert "sdv playlist https://p" in rerun_hint({"playlist_url": "https://p"})

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, Optional
 
 
@@ -35,5 +35,7 @@ class DownloadJob:
     preloaded_info: Optional[Dict[str, Any]] = None
     is_playlist: bool = False
     playlist_total: Optional[int] = None
+    #: Extra details stored on the playlist's history entry (show name, season, ...).
+    entry_extras: Dict[str, Any] = field(default_factory=dict)
     #: ``False`` for read-only jobs (e.g. listing formats) that must not touch the history.
     track_history: bool = True
