@@ -1,4 +1,4 @@
 yt-dlp
-filelock
-requests
-python-dotenv
+filelock>=3.0
+requests>=2.25
+python-dotenv>=0.19
