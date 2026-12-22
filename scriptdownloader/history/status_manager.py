@@ -12,15 +12,20 @@ Playlist::
     {id, playlist_url, playlist_title, total_videos, playlist_count,
      percent_playlist, status, videos: [{url, video_id, video_title, status,
      percent_str, format_id, location, playlist_index}]}
+
+Entries created by the show/season features carry a few optional extra keys
+(:data:`ENTRY_EXTRA_KEYS`), and a whole-channel download has one summary entry
+with ``entry_type == "channel"``. Entries written before those features existed
+simply lack the keys.
 """
 
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Mapping, Optional
 
-from ..constants import Status
+from ..constants import CHANNEL_ENTRY_TYPE, Status
 from .repository import Entry, HistoryRepository
 
 
@@ -36,12 +41,18 @@ class ProgressUpdate:
     video_id: Optional[str] = None
 
 
+#: Optional keys a playlist entry can carry when it was downloaded as a show season.
+ENTRY_EXTRA_KEYS = ("channel_name", "channel_url", "show_name", "season", "season_dir")
+
+
 @dataclass(frozen=True)
 class PlaylistContext:
     title: Optional[str] = None
     index: Optional[int] = None
     count: Optional[int] = None
     total_videos: Optional[int] = None
+    #: Extra details stored on the playlist entry itself (see :data:`ENTRY_EXTRA_KEYS`).
+    extras: Mapping[str, Any] = field(default_factory=dict)
 
 
 class StatusManager:
@@ -130,7 +141,7 @@ class StatusManager:
         update: ProgressUpdate,
         playlist: PlaylistContext,
     ) -> Entry:
-        return {
+        entry: Entry = {
             "id": self._repo.next_id(),
             "playlist_url": playlist_url,
             "playlist_title": playlist.title,
@@ -140,6 +151,14 @@ class StatusManager:
             "status": update.status,
             "videos": [self._new_video(video_url, update, playlist)],
         }
+        self._apply_extras(entry, playlist.extras)
+        return entry
+
+    @staticmethod
+    def _apply_extras(entry: Entry, extras: Mapping[str, Any]) -> None:
+        for key in ENTRY_EXTRA_KEYS:
+            if extras.get(key) is not None:
+                entry[key] = extras[key]
 
     @staticmethod
     def _new_video(video_url: str, update: ProgressUpdate, playlist: PlaylistContext) -> Dict[str, Any]:
@@ -168,6 +187,7 @@ class StatusManager:
         ):
             if value:
                 entry[key] = value
+        self._apply_extras(entry, playlist.extras)
 
         videos: List[Dict[str, Any]] = entry.setdefault("videos", [])
         video = next((v for v in videos if v.get("url") == video_url), None)
@@ -200,6 +220,51 @@ class StatusManager:
         if any(s == Status.ERROR for s in statuses):
             return Status.ERROR
         return Status.QUEUED
+
+    # ----------------------------------------------------- show / season records
+    def update_playlist_fields(self, playlist_url: Optional[str], fields: Mapping[str, Any]) -> Optional[Entry]:
+        """Merge ``fields`` into an existing playlist entry (e.g. its final status once a
+        season is done) and push it right away. ``None`` when the playlist has no entry."""
+        if not playlist_url:
+            return None
+        entries = self._repo.read_local()
+        target = next((e for e in entries if e.get("playlist_url") == playlist_url), None)
+        if target is None:
+            return None
+        target.update(fields)
+        self._repo.write_all(entries)
+        self._push(target, key=playlist_url, force=True)
+        return target
+
+    def upsert_channel_entry(self, channel_url: Optional[str], fields: Mapping[str, Any]) -> Optional[Entry]:
+        """Create or update the summary entry of a whole-channel download.
+
+        It holds only a small row per playlist (season and status), never the videos
+        themselves — those stay in the per-playlist entries — so it is cheap enough to
+        push to Supabase after every season.
+        """
+        if not channel_url:
+            return None
+        entries = self._repo.read_local()
+        target = next(
+            (
+                e for e in entries
+                if e.get("entry_type") == CHANNEL_ENTRY_TYPE and e.get("channel_url") == channel_url
+            ),
+            None,
+        )
+        if target is None:
+            target = {
+                "id": self._repo.next_id(),
+                "entry_type": CHANNEL_ENTRY_TYPE,
+                "channel_url": channel_url,
+                "status": Status.QUEUED,
+            }
+            entries.append(target)
+        target.update(fields)
+        self._repo.write_all(entries)
+        self._push(target, key=channel_url, force=True)
+        return target
 
     # ------------------------------------------------------------------- cloud
     def _push(self, entry: Entry, key: str, force: bool) -> None:

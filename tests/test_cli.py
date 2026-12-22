@@ -77,6 +77,18 @@ def test_preferences_from_args():
     assert preferences_from_args(parse("get", "-U", "X/1", "-A")).user_agent == "X/1"
 
 
+def test_feature_commands_parse():
+    args = parse("season", "https://pl", "--duplicates", "skip", "-s", "2", "--show-name", "X")
+    assert (args.duplicates, args.start, args.show_name) == ("skip", 2, "X")
+    assert parse("channel", "--specials").specials and parse("channel").duplicates == "ask"
+    args = parse("prepare", "--only", "1,3", "--chunk-min", "7.5", "--case", "keep", "--save-rules")
+    assert (args.only, args.chunk_min, args.case, args.save_rules) == ("1,3", 7.5, "keep", True)
+    with pytest.raises(SystemExit):
+        parse("prepare", "--case", "shout")
+    with pytest.raises(SystemExit):
+        parse("season", "--thumbnail")
+
+
 def test_version_flag(capsys):
     with pytest.raises(SystemExit):
         parse("--version")
@@ -85,7 +97,7 @@ def test_version_flag(capsys):
 
 def test_no_command_prints_help(capsys):
     assert main([]) == 0
-    assert "usage: sd" in capsys.readouterr().out
+    assert "usage: sdv" in capsys.readouterr().out
 
 
 def test_fingerprint_changes_with_spec():
@@ -99,7 +111,7 @@ def test_docs_mention_every_command(doc):
     if not path.exists():
         pytest.skip(f"{doc} not written yet")
     text = path.read_text(encoding="utf-8")
-    missing = [c.name for c in visible(COMMANDS) if f"sd {c.name}" not in text]
+    missing = [c.name for c in visible(COMMANDS) if f"sdv {c.name}" not in text]
     assert not missing, f"{doc} does not document: {missing}"
 
 
@@ -120,7 +132,7 @@ BASH = shutil.which("bash")
 def bash_complete(script: Path, line: str) -> list:
     harness = (
         'source "$1"; read -ra COMP_WORDS <<< "$2"; [[ "$2" == *" " ]] && COMP_WORDS+=(""); '
-        "COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 )); COLUMNS=120; _sd_complete; "
+        "COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 )); COLUMNS=120; _sdv_complete; "
         'printf "%s\\n" "${COMPREPLY[@]}"'
     )
     result = subprocess.run([BASH, "-c", harness, "bash", str(script), line], capture_output=True, text=True, timeout=20)
@@ -132,7 +144,7 @@ def bash_complete(script: Path, line: str) -> list:
 def bash_script(tmp_path):
     locations = tmp_path / "locations.txt"
     locations.write_text("/home/u/Videos\n/home/u/My Music\n")
-    script = tmp_path / "sd.bash"
+    script = tmp_path / "sdv.bash"
     script.write_text(completion.generate("bash", locations))
     return script
 
@@ -143,47 +155,57 @@ class TestBashCompletion:
         assert subprocess.run([BASH, "-n", str(bash_script)]).returncode == 0
 
     def test_lists_commands(self, bash_script):
-        names = bash_complete(bash_script, "sd ")
+        names = bash_complete(bash_script, "sdv ")
         assert names == [c.name for c in visible(COMMANDS)]
         assert "__complete" not in names
 
     def test_completes_command_prefix(self, bash_script):
-        assert bash_complete(bash_script, "sd pl") == ["playlist"]
+        assert bash_complete(bash_script, "sdv pl") == ["playlist"]
 
     def test_option_names_and_descriptions(self, bash_script):
-        assert bash_complete(bash_script, "sd get --qu") == ["--quality"]
-        flags = bash_complete(bash_script, "sd get -")
+        assert bash_complete(bash_script, "sdv get --qu") == ["--quality"]
+        flags = bash_complete(bash_script, "sdv get -")
         assert {"-q", "--quality", "--output", "--offline", "--force"} <= set(flags)
         raw = subprocess.run(
-            [BASH, "-c", 'source "$1"; COMP_WORDS=(sd get -); COMP_CWORD=2; _sd_complete; printf "%s\\n" "${COMPREPLY[@]}"', "b", str(bash_script)],
+            [BASH, "-c", 'source "$1"; COMP_WORDS=(sdv get -); COMP_CWORD=2; _sdv_complete; printf "%s\\n" "${COMPREPLY[@]}"', "b", str(bash_script)],
             capture_output=True, text=True,
         ).stdout
         assert "--quality" in raw and "-- Quality preset" in raw
 
     def test_option_values_with_descriptions(self, bash_script):
-        assert bash_complete(bash_script, "sd get -q ") == ["best", "720p", "480p", "audio"]
-        assert bash_complete(bash_script, "sd history list --status ") == [
+        assert bash_complete(bash_script, "sdv get -q ") == ["best", "720p", "480p", "audio"]
+        assert bash_complete(bash_script, "sdv history list --status ") == [
             "incomplete", "finished", "error", "downloading", "all"]
 
     def test_saved_locations_are_offered(self, bash_script):
-        values = bash_complete(bash_script, "sd get -o ")
+        values = bash_complete(bash_script, "sdv get -o ")
         assert "/home/u/Videos" in values and "/home/u/My Music" in values
 
     def test_values_are_skipped_when_finding_the_command(self, bash_script):
         # "720p" is the value of -q, so the next word is still `get`'s first positional (the URL).
-        assert bash_complete(bash_script, "sd get -q 720p ") == []
-        assert "--output" in bash_complete(bash_script, "sd get -q 720p --o")
+        assert bash_complete(bash_script, "sdv get -q 720p ") == []
+        assert "--output" in bash_complete(bash_script, "sdv get -q 720p --o")
 
     def test_nested_subcommands(self, bash_script):
-        assert bash_complete(bash_script, "sd history ") == ["list", "redo", "rm", "sync", "export"]
-        assert "--limit" in bash_complete(bash_script, "sd history list --l")
+        assert bash_complete(bash_script, "sdv history ") == ["list", "redo", "rm", "sync", "export"]
+        assert "--limit" in bash_complete(bash_script, "sdv history list --l")
 
     def test_bare_history_offers_list_options(self, bash_script):
-        assert "--status" in bash_complete(bash_script, "sd history --st")
-        assert "finished" in bash_complete(bash_script, "sd history -s ")
+        assert "--status" in bash_complete(bash_script, "sdv history --st")
+        assert "finished" in bash_complete(bash_script, "sdv history -s ")
+
+    def test_feature_commands_are_completed_like_core_ones(self, bash_script):
+        assert bash_complete(bash_script, "sdv pre") == ["prepare"]
+        assert bash_complete(bash_script, "sdv se") == ["series", "setup", "season"]
+        assert bash_complete(bash_script, "sdv prepare --case ") == ["lower", "keep"]
+        assert bash_complete(bash_script, "sdv prepare --lecture-prefix ") == ["strip", "keep"]
+        assert bash_complete(bash_script, "sdv channel --duplicates ") == ["ask", "skip", "download"]
+        assert "/home/u/Videos" in bash_complete(bash_script, "sdv prepare -o ")
+        assert "--save-rules" in bash_complete(bash_script, "sdv prepare --s")
+        assert "--thumbnail" not in bash_complete(bash_script, "sdv season --")
 
     def test_positional_choices(self, bash_script):
-        assert bash_complete(bash_script, "sd completion ") == ["bash", "zsh", "fish", "install", "uninstall"]
+        assert bash_complete(bash_script, "sdv completion ") == ["bash", "zsh", "fish", "install", "uninstall"]
 
 
 def test_all_three_shells_generate_with_the_same_fingerprint():
@@ -212,7 +234,7 @@ def test_install_completion_is_idempotent_and_reversible(home, settings):
     first = setup.install_completion(["bash"], settings, home)
     again = setup.install_completion(["bash"], settings, home)
     rc = (home / ".bashrc").read_text()
-    assert rc.count("# >>> sd (completion) >>>") == 1 and "export FOO=1" in rc
+    assert rc.count("# >>> sdv (completion) >>>") == 1 and "export FOO=1" in rc
     assert any("already configured" in line for line in again) and any("updated" in line for line in first)
     assert setup.completion_status("bash", home) == spec_fingerprint()
 
@@ -223,7 +245,7 @@ def test_install_completion_is_idempotent_and_reversible(home, settings):
 
 def test_install_completion_for_every_shell(home, settings):
     setup.install_completion(["bash", "zsh", "fish"], settings, home)
-    assert setup.completion_script_path("zsh", home).read_text().startswith("#compdef sd")
+    assert setup.completion_script_path("zsh", home).read_text().startswith("#compdef sdv")
     assert "fpath" in (home / ".zshrc").read_text()
     assert setup.completion_script_path("fish", home).exists()
 
@@ -243,13 +265,13 @@ def test_blocks_roundtrip(tmp_path):
 
 
 def test_launcher_link_and_path(home, tmp_path):
-    source = tmp_path / "venv" / "bin" / "sd"
+    source = tmp_path / "venv" / "bin" / "sdv"
     source.parent.mkdir(parents=True)
     source.write_text("#!/bin/sh\n")
     bin_dir = home / ".local" / "bin"
     assert "linked" in setup.link_launcher(bin_dir, source)
     assert "already linked" in setup.link_launcher(bin_dir, source)
-    assert (bin_dir / "sd").resolve() == source.resolve()
+    assert (bin_dir / "sdv").resolve() == source.resolve()
 
     messages = setup.ensure_path(bin_dir, ["bash"], home, {"PATH": "/usr/bin"})
     assert "PATH" in (home / ".bashrc").read_text() and "added" in messages[0]
@@ -263,11 +285,11 @@ def test_launcher_link_and_path(home, tmp_path):
 def test_real_file_is_never_replaced_by_the_launcher(home, tmp_path):
     bin_dir = home / "bin"
     bin_dir.mkdir()
-    (bin_dir / "sd").write_text("mine")
-    source = tmp_path / "sd"
+    (bin_dir / "sdv").write_text("mine")
+    source = tmp_path / "sdv"
     source.write_text("x")
     assert setup.link_launcher(bin_dir, source).startswith("✘")
-    assert (bin_dir / "sd").read_text() == "mine"
+    assert (bin_dir / "sdv").read_text() == "mine"
 
 
 def test_detect_shell_and_default_bin_dir(home):
@@ -292,7 +314,7 @@ def test_doctor_runs_offline_and_reports(settings, home, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(home))
     code = doctor.run(SimpleNamespace(offline=True, fix=False), settings)
     out = capsys.readouterr().out
-    assert "sd doctor" in out and "Data folder" in out and "Tab completion" in out
+    assert "sdv doctor" in out and "Data folder" in out and "Tab completion" in out
     assert code in (0, 1)
 
 
@@ -311,7 +333,7 @@ def test_doctor_detects_stale_completion(settings, home):
     shell = "bash"
     script = setup.completion_script_path(shell, home)
     script.parent.mkdir(parents=True)
-    script.write_text("# sd-completion-spec: 000000000000\n")
+    script.write_text("# sdv-completion-spec: 000000000000\n")
     check = doctor.check_completion(settings, shell, home)
     assert check.status == doctor.WARN and "out of date" in check.detail and check.fix
 
@@ -330,7 +352,7 @@ def test_main_entry_via_python_dash_m():
 
 
 def test_user_errors_exit_one_without_traceback(monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv("SD_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("SDV_DATA_DIR", str(tmp_path / "data"))
     code = main(["history", "redo", "999", "--offline", "-y"])
     out = capsys.readouterr().out
     assert code == 1 and "No history entry with ID 999" in out and "Traceback" not in out

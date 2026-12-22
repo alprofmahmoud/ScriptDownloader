@@ -1,4 +1,4 @@
-"""Entry point of the ``sd`` command."""
+"""Entry point of the ``sdv`` command."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from .parser import build_parser
 
 def _dispatch(args, settings: Settings) -> int:
     """Light commands are imported on their own so they work even when a heavy
-    dependency (yt-dlp, requests) is missing — which is exactly when you need ``sd doctor``."""
+    dependency (yt-dlp, requests) is missing — which is exactly when you need ``sdv doctor``."""
     command = args.command
     if command == "doctor":
         from . import doctor
@@ -44,10 +44,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not args.command:
         parser.print_help()
         return 0
-    for name in ("offline", "yes", "debug"):  # group commands (e.g. bare `sd history`) have no common flags
+    for name in ("offline", "yes", "debug"):  # group commands (e.g. bare `sdv history`) have no common flags
         setattr(args, name, getattr(args, name, False))
 
-    debug = args.debug or bool(os.environ.get("SD_DEBUG"))
+    debug = args.debug or bool(os.environ.get("SDV_DEBUG"))
     try:
         return _dispatch(args, Settings.load())
     except KeyboardInterrupt:
@@ -63,7 +63,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if debug:
             traceback.print_exc()
         else:
-            print(f"❌ Unexpected error: {exc}\n   Re-run with --debug (or SD_DEBUG=1) for the full traceback.")
+            print(f"❌ Unexpected error: {exc}\n   Re-run with --debug (or SDV_DEBUG=1) for the full traceback.")
         return 1
 
 

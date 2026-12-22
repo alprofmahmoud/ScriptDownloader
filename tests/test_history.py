@@ -205,3 +205,97 @@ def test_supabase_ping_messages(fake_session):
     assert ping(200)[0] is True
     assert "key rejected" in ping(401)[1]
     assert "SUPABASE_SETUP.md" in ping(404)[1]
+
+
+# ------------------------------------------------------ show / season / channel
+def test_playlist_extras_are_stored_and_survive_later_updates(tmp_path):
+    repo = make_repo(tmp_path, url="")
+    status = StatusManager(repo, throttle_seconds=0)
+    extras = {"show_name": "My Show", "season": 2, "season_dir": "/d/My Show/Season 02", "channel_url": None}
+    context = PlaylistContext(title="PL", index=1, count=2, total_videos=2, extras=extras)
+    status.update_status_by_url_playlist("https://pl", "https://v1", ProgressUpdate(status=Status.DOWNLOADING), context)
+    status.update_status_by_url_playlist("https://pl", "https://v1", ProgressUpdate(status=Status.FINISHED), context)
+
+    entry = repo.read_local()[0]
+    assert entry["show_name"] == "My Show" and entry["season"] == 2
+    assert "channel_url" not in entry  # None extras are not written
+    assert entry["status"] == Status.FINISHED
+
+
+def test_entries_without_extras_keep_the_original_shape(tmp_path):
+    repo = make_repo(tmp_path, url="")
+    StatusManager(repo, throttle_seconds=0).update_status_by_url_playlist(
+        "https://pl", "https://v1", ProgressUpdate(status=Status.FINISHED), PlaylistContext(title="PL", index=1)
+    )
+    assert set(repo.read_local()[0]) == {
+        "id", "playlist_url", "playlist_title", "total_videos", "playlist_count",
+        "percent_playlist", "status", "videos",
+    }
+
+
+def test_update_playlist_fields_merges_and_pushes(tmp_path, fake_session):
+    session = fake_session()
+    repo = make_repo(tmp_path, session)
+    status = StatusManager(repo, throttle_seconds=0)
+    status.update_status_by_url_playlist(
+        "https://pl", "https://v1", ProgressUpdate(status=Status.FINISHED), PlaylistContext(title="PL", index=1)
+    )
+    session.calls.clear()
+
+    updated = status.update_playlist_fields("https://pl", {"status": Status.ERROR, "season": 3})
+
+    assert updated["status"] == Status.ERROR and repo.read_local()[0]["season"] == 3
+    assert [c[0] for c in session.calls] == ["post"]
+    assert status.update_playlist_fields("https://nope", {"status": "x"}) is None
+    assert status.update_playlist_fields(None, {"status": "x"}) is None
+
+
+def test_upsert_channel_entry_creates_once_then_updates(tmp_path):
+    repo = make_repo(tmp_path, url="")
+    status = StatusManager(repo, throttle_seconds=0)
+    first = status.upsert_channel_entry("https://youtube.com/@a", {"channel_name": "A", "status": Status.DOWNLOADING})
+    second = status.upsert_channel_entry("https://youtube.com/@a", {"status": Status.FINISHED})
+
+    entries = repo.read_local()
+    assert len(entries) == 1 and first["id"] == second["id"]
+    assert entries[0]["entry_type"] == "channel" and entries[0]["status"] == Status.FINISHED
+    assert entries[0]["channel_name"] == "A"
+    assert status.upsert_channel_entry(None, {}) is None
+
+
+def test_channel_entries_show_their_url_in_the_status_table(tmp_path):
+    repo = make_repo(tmp_path, url="")
+    StatusManager(repo, throttle_seconds=0).upsert_channel_entry(
+        "https://youtube.com/@a", {"status": Status.ERROR, "playlists": []}
+    )
+    rows = QueryManager(repo).query_by_status([Status.ERROR])["entries"]
+    assert rows[0]["url"] == "https://youtube.com/@a" and rows[0]["status"] == Status.ERROR
+
+
+def test_finished_elsewhere_ignores_the_playlist_itself_and_unfinished_videos(tmp_path):
+    repo = make_repo(tmp_path, url="")
+    repo.write_local([
+        {"id": 1, "url": "https://v/a", "video_id": "a", "status": "finished", "location": "/d"},
+        {"id": 2, "url": "https://v/e", "video_id": "e", "status": "error", "location": "/d"},
+        {"id": 3, "playlist_url": "https://pl1", "playlist_title": "One", "videos": [
+            {"video_id": "b", "status": "finished", "location": "/d/one"},
+            {"video_id": "c", "status": "error"},
+        ]},
+        {"id": 4, "playlist_url": "https://pl2", "playlist_title": "Two", "videos": [
+            {"video_id": "b", "status": "finished", "location": "/d/two"},
+            {"video_id": "d", "status": "finished", "location": "/d/two"},
+        ]},
+    ])
+    queries = QueryManager(repo)
+
+    found = queries.finished_elsewhere("https://pl2")
+
+    # b and d are already finished inside pl2 itself, so re-running pl2 must not ask about them;
+    # c and e never finished.
+    assert set(found) == {"a"}
+    assert found["a"]["is_playlist_video"] is False
+    everywhere = queries.finished_elsewhere()
+    assert set(everywhere) == {"a", "b", "d"} and everywhere["b"]["playlist_title"] == "One"
+    assert set(queries.finished_elsewhere("https://pl1")) == {"a", "d"}
+    assert queries.get_playlist_entry("https://pl1")["id"] == 3
+    assert queries.get_playlist_entry("https://none") is None

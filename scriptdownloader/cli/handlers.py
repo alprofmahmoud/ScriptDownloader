@@ -9,16 +9,16 @@ import argparse
 import sys
 import time
 from pathlib import Path
-from typing import Callable, Dict, Optional, Tuple
+from typing import Dict
 
 from ..app import App
 from ..config import Settings
-from ..constants import MOBILE_USER_AGENT, Status
-from ..downloads.models import DownloadPreferences
+from ..constants import Status
 from ..errors import InputError
+from ..features import feature_handlers
+from ..features.base import Handler, HandlerKey
+from .args import preferences_from_args
 from .prompts import Prompter
-
-Handler = Callable[[App, argparse.Namespace], bool]
 
 STATUS_FILTERS = {
     "incomplete": Status.INCOMPLETE,
@@ -27,19 +27,6 @@ STATUS_FILTERS = {
     "downloading": (Status.DOWNLOADING,),
     "all": None,
 }
-
-
-def preferences_from_args(args: argparse.Namespace) -> DownloadPreferences:
-    user_agent = getattr(args, "user_agent", None)
-    if not user_agent and getattr(args, "mobile_ua", False):
-        user_agent = MOBILE_USER_AGENT
-    return DownloadPreferences(
-        quality=getattr(args, "format", None) or getattr(args, "quality", None),
-        output=getattr(args, "output", None),
-        embed_thumbnail=getattr(args, "thumbnail", False),
-        user_agent=user_agent,
-        force=getattr(args, "force", False),
-    )
 
 
 # ------------------------------------------------------------------- downloads
@@ -122,13 +109,13 @@ def _history_sync(app: App, args: argparse.Namespace) -> bool:
     if app.history.sync_with_cloud():
         print("Cloud sync: local history is up to date with Supabase.")
         return True
-    print("Cloud sync failed: offline or Supabase is not configured. Run `sd doctor`.")
+    print("Cloud sync failed: offline or Supabase is not configured. Run `sdv doctor`.")
     return False
 
 
 def _history_export(app: App, args: argparse.Namespace) -> bool:
     app.settings.ensure_dirs()
-    destination = Path(args.file).expanduser() if args.file else Path(f"sd-history-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    destination = Path(args.file).expanduser() if args.file else Path(f"sdv-history-{time.strftime('%Y%m%d-%H%M%S')}.json")
     count = app.history.export_to(destination)
     print(f"Exported {count} entries to {destination.resolve()}")
     return True
@@ -143,14 +130,14 @@ def _menu(app: App, args: argparse.Namespace) -> bool:
     return True
 
 
-HANDLERS: Dict[Tuple[str, Optional[str]], Handler] = {
+CORE_HANDLERS: Dict[HandlerKey, Handler] = {
     ("get", None): _get,
     ("formats", None): _formats,
     ("subs", None): _subs,
     ("playlist", None): _playlist,
     ("series", None): _series,
     ("batch", None): _batch,
-    ("history", None): _history_list,  # bare `sd history` == `sd history list`
+    ("history", None): _history_list,  # bare `sdv history` == `sdv history list`
     ("history", "list"): _history_list,
     ("history", "redo"): _history_redo,
     ("history", "rm"): _history_rm,
@@ -158,6 +145,9 @@ HANDLERS: Dict[Tuple[str, Optional[str]], Handler] = {
     ("history", "export"): _history_export,
     ("menu", None): _menu,
 }
+
+#: Core commands plus whatever the enabled features handle (see features/__init__.py).
+HANDLERS: Dict[HandlerKey, Handler] = {**CORE_HANDLERS, **feature_handlers()}
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:

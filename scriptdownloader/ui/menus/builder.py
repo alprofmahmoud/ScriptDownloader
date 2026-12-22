@@ -1,4 +1,4 @@
-"""The classic numbered menus (``sd menu``), built on top of the same :class:`App` services."""
+"""The classic numbered menus (``sdv menu``), built on top of the same :class:`App` services."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from ...app import App
 from ...constants import MOBILE_USER_AGENT, Status
 from ...downloads.models import DownloadPreferences
 from ...errors import InputError
+from ...features import feature_menu_entries
 from .manager import MenuManager
 from .menu import Menu, MenuAction
 
@@ -105,25 +106,7 @@ class MenuBuilder:
                 "e": _exit_program,
             },
         )
-        other = Menu(
-            "Other Options",
-            {
-                "1": "Playlist Download",
-                "2": "Download TV Series (Jellyfin Format)",
-                "3": "Download by User Agent",
-                "4": "Load URLs from File",
-                "r": "Back",
-                "e": "Exit",
-            },
-            {
-                "1": _announce("Playlist download", lambda: a.playlists.download(None, defaults)),
-                "2": _announce("Download TV Series (Jellyfin Format)", lambda: a.playlists.download_series(None, defaults)),
-                "3": _announce("Download by User Agent", self._download_by_user_agent),
-                "4": lambda: "switch:load_from_file",
-                "r": lambda: "back",
-                "e": _exit_program,
-            },
-        )
+        other = self._other_menu(defaults)
         load_from_file = Menu(
             "Load URLs from File Options",
             {
@@ -140,6 +123,28 @@ class MenuBuilder:
             },
         )
         return MenuManager({"quick": quick, "query": query, "other": other, "load_from_file": load_from_file})
+
+    def _other_menu(self, defaults: DownloadPreferences) -> Menu:
+        """The core entries, then one numbered entry for each feature that plugs into this menu."""
+        a = self._app
+        options = {
+            "1": "Playlist Download",
+            "2": "Download TV Series (Jellyfin Format)",
+            "3": "Download by User Agent",
+            "4": "Load URLs from File",
+        }
+        actions: Dict[str, MenuAction] = {
+            "1": _announce("Playlist download", lambda: a.playlists.download(None, defaults)),
+            "2": _announce("Download TV Series (Jellyfin Format)", lambda: a.playlists.download_series(None, defaults)),
+            "3": _announce("Download by User Agent", self._download_by_user_agent),
+            "4": lambda: "switch:load_from_file",
+        }
+        for number, entry in enumerate(feature_menu_entries("other"), start=len(options) + 1):
+            options[str(number)] = entry.label
+            actions[str(number)] = _announce(entry.label, lambda entry=entry: entry.action(a))
+        options.update({"r": "Back", "e": "Exit"})
+        actions.update({"r": lambda: "back", "e": _exit_program})
+        return Menu("Other Options", options, actions)
 
     def _download_by_user_agent(self) -> None:
         self._app.single.download(None, DownloadPreferences(user_agent=MOBILE_USER_AGENT))

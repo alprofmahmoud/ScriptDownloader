@@ -1,8 +1,8 @@
-"""``sd setup`` / ``sd completion``: link the launcher, fix PATH, install tab completion.
+"""``sdv setup`` / ``sdv completion``: link the launcher, fix PATH, install tab completion.
 
 Everything that edits a shell startup file does so inside a clearly marked block
-(``# >>> sd (name) >>>`` ... ``# <<< sd (name) <<<``), so it is idempotent and
-can be removed cleanly by ``sd setup --uninstall``.
+(``# >>> sdv (name) >>>`` ... ``# <<< sdv (name) <<<``), so it is idempotent and
+can be removed cleanly by ``sdv setup --uninstall``.
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ from ..errors import InputError
 from . import completion
 from .spec import SHELLS
 
-BLOCK_START = "# >>> sd ({name}) >>>"
-BLOCK_END = "# <<< sd ({name}) <<<"
+BLOCK_START = "# >>> sdv ({name}) >>>"
+BLOCK_END = "# <<< sdv ({name}) <<<"
 
 
 # ------------------------------------------------------------------ shell info
@@ -38,9 +38,9 @@ def expand_shells(requested: Optional[str], environ: Optional[Mapping[str, str]]
 
 def completion_script_path(shell: str, home: Path) -> Path:
     return {
-        "bash": home / ".local" / "share" / "bash-completion" / "completions" / "sd",
-        "zsh": home / ".zfunc" / "_sd",
-        "fish": home / ".config" / "fish" / "completions" / "sd.fish",
+        "bash": home / ".local" / "share" / "bash-completion" / "completions" / "sdv",
+        "zsh": home / ".zfunc" / "_sdv",
+        "fish": home / ".config" / "fish" / "completions" / "sdv.fish",
     }[shell]
 
 
@@ -104,7 +104,7 @@ def _completion_block(shell: str, script: Path, home: Path) -> str:
         'fpath=("$HOME/.zfunc" $fpath)\n'
         "autoload -Uz compinit\n"
         "if (( $+functions[compdef] )); then\n"
-        "    autoload -Uz _sd && compdef _sd sd\n"
+        "    autoload -Uz _sdv && compdef _sdv sdv\n"
         "else\n"
         "    compinit\n"
         "fi"
@@ -162,18 +162,18 @@ def default_bin_dir(environ: Optional[Mapping[str, str]] = None, home: Optional[
 
 
 def find_launcher_source() -> Path:
-    candidate = Path(sys.executable).parent / "sd"
+    candidate = Path(sys.executable).parent / "sdv"
     if candidate.exists():
         return candidate
-    found = shutil.which("sd")
+    found = shutil.which("sdv")
     if found:
         return Path(found)
-    raise InputError("Cannot find the installed `sd` executable. Install the package first (./install.sh).")
+    raise InputError("Cannot find the installed `sdv` executable. Install the package first (./install.sh).")
 
 
 def link_launcher(bin_dir: Path, source: Path) -> str:
     bin_dir.mkdir(parents=True, exist_ok=True)
-    target = bin_dir / "sd"
+    target = bin_dir / "sdv"
     if target.is_symlink() or target.exists():
         if target.resolve() == source.resolve():
             return f"✔ launcher already linked: {target}"
@@ -185,7 +185,7 @@ def link_launcher(bin_dir: Path, source: Path) -> str:
 
 
 def unlink_launcher(bin_dir: Path) -> str:
-    target = bin_dir / "sd"
+    target = bin_dir / "sdv"
     if target.is_symlink():
         target.unlink()
         return f"✔ removed {target}"
@@ -211,7 +211,7 @@ def ensure_path(
         if rc:
             target, changed = rc, upsert_block(rc, "path", body)
         elif shell == "fish":
-            target = home / ".config" / "fish" / "conf.d" / "sd.fish"
+            target = home / ".config" / "fish" / "conf.d" / "sdv.fish"
             changed = upsert_block(target, "path", f'contains "{bin_dir}" $PATH; or set -gx PATH "{bin_dir}" $PATH')
         else:
             continue
@@ -223,7 +223,7 @@ def ensure_path(
 def remove_path(shells: Sequence[str], home: Path) -> List[str]:
     messages = []
     for shell in shells:
-        rc = rc_file(shell, home) or home / ".config" / "fish" / "conf.d" / "sd.fish"
+        rc = rc_file(shell, home) or home / ".config" / "fish" / "conf.d" / "sdv.fish"
         if remove_block(rc, "path"):
             messages.append(f"✔ {shell}: removed the PATH block from {rc}")
     return messages
@@ -247,8 +247,8 @@ def run_setup(args, settings: Settings) -> int:
     if not args.no_completion:
         lines += install_completion(shells, settings, home, modify_rc=not args.no_modify_rc)
     print("\n".join(lines))
-    print("\nOpen a new terminal (or run `exec $SHELL`) and try:  sd <Tab>")
-    print("Check everything with:  sd doctor")
+    print("\nOpen a new terminal (or run `exec $SHELL`) and try:  sdv <Tab>")
+    print("Check everything with:  sdv doctor")
     return 1 if any(line.startswith("✘") for line in lines) else 0
 
 

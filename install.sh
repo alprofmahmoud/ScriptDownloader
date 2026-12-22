@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ScriptDownloader installer: virtualenv + package + `sd` command + tab completion.
+# ScriptDownloader installer: virtualenv + package + `sdv` command + tab completion.
 #
 #   ./install.sh                 install (safe to re-run)
 #   ./install.sh --uninstall     remove the command, completion and virtualenv
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENV_DIR="${SD_VENV_DIR:-$PROJECT_DIR/.venv}"
+VENV_DIR="${SDV_VENV_DIR:-$PROJECT_DIR/.venv}"
 MIN_PY_MAJOR=3
 MIN_PY_MINOR=9
 
@@ -21,7 +21,7 @@ usage() {
     cat <<'EOF'
 Usage: ./install.sh [options]
 
-  --bin-dir DIR        where to link the `sd` command (default: ~/.local/bin, or $PREFIX/bin on Termux)
+  --bin-dir DIR        where to link the `sdv` command (default: ~/.local/bin, or $PREFIX/bin on Termux)
   --shell SHELL        bash | zsh | fish | all   (default: detected from $SHELL)
   --no-completion      do not install tab completion
   --no-modify-rc       do not edit ~/.bashrc / ~/.zshrc (print what to add instead)
@@ -48,11 +48,11 @@ done
 command -v python3 >/dev/null 2>&1 || fail "python3 not found. Termux: pkg install python · Debian: apt install python3 python3-venv"
 
 if (( UNINSTALL )); then
-    say "Removing the sd command and shell completion"
-    if [[ -x "$VENV_DIR/bin/sd" ]]; then
-        "$VENV_DIR/bin/sd" setup --uninstall ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"} || true
-    elif command -v sd >/dev/null 2>&1; then
-        sd setup --uninstall ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"} || true
+    say "Removing the sdv command and shell completion"
+    if [[ -x "$VENV_DIR/bin/sdv" ]]; then
+        "$VENV_DIR/bin/sdv" setup --uninstall ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"} || true
+    elif command -v sdv >/dev/null 2>&1; then
+        sdv setup --uninstall ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"} || true
     fi
     if [[ -d "$VENV_DIR" ]]; then
         say "Removing $VENV_DIR"
@@ -84,20 +84,20 @@ say "Installing ScriptDownloader and its dependencies"
 "$PYTHON" -m pip install --quiet -e "$PROJECT_DIR" \
     || fail "pip install failed (check your network connection)."
 
-SD_BIN="$(dirname "$PYTHON")/sd"
-[[ -x "$SD_BIN" ]] || fail "the sd executable was not created at $SD_BIN"
+SDV_BIN="$(dirname "$PYTHON")/sdv"
+[[ -x "$SDV_BIN" ]] || fail "the sdv executable was not created at $SDV_BIN"
 
-say "Linking the sd command and installing tab completion"
-"$SD_BIN" setup ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
+say "Linking the sdv command and installing tab completion"
+"$SDV_BIN" setup ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
 
 say "Running the health check"
-"$SD_BIN" doctor --offline || true
+"$SDV_BIN" doctor --offline || true
 
 cat <<'EOF'
 
 Installed. Open a new terminal (or run: exec $SHELL), then try:
 
-    sd <Tab>                 list the commands
-    sd get -q <Tab>          pick a quality, then paste the URL when asked
-    sd doctor                check everything again at any time
+    sdv <Tab>                 list the commands
+    sdv get -q <Tab>          pick a quality, then paste the URL when asked
+    sdv doctor                check everything again at any time
 EOF

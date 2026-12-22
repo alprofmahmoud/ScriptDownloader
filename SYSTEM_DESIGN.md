@@ -1,6 +1,6 @@
 # ScriptDownloader — System Design
 
-Version 2.0 · This document explains how the tool is built and why. For usage, see [README.md](README.md); for the Supabase table, see [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
+Version 2.1 · This document explains how the core is built and why. For usage, see [README.md](README.md); for the Supabase table, see [SUPABASE_SETUP.md](SUPABASE_SETUP.md); for the plug-in feature system and the `channel` and `prepare` features, see [SYSTEM_DESIGN_FEATURES.md](SYSTEM_DESIGN_FEATURES.md).
 
 ## Contents
 
@@ -45,15 +45,15 @@ Version 2.0 · This document explains how the tool is built and why. For usage, 
 
 ```mermaid
 flowchart LR
-    user([User]) -- "types sd ... + Tab" --> shell[Bash / Zsh / Fish]
+    user([User]) -- "types sdv ... + Tab" --> shell[Bash / Zsh / Fish]
     shell -- "static completion script" --> user
-    shell -- "runs" --> sd[sd CLI]
-    sd -- "extract / download" --> ytdlp[yt-dlp]
+    shell -- "runs" --> sdv[sdv CLI]
+    sdv -- "extract / download" --> ytdlp[yt-dlp]
     ytdlp --> ffmpeg[ffmpeg]
     ytdlp --> sites[(Video sites)]
-    sd <-- "REST: download_history" --> supa[(Supabase)]
-    sd <--> files[(data/: history, locations, queue)]
-    sd -- "pages long lists" --> less[less]
+    sdv <-- "REST: download_history" --> supa[(Supabase)]
+    sdv <--> files[(data/: history, locations, queue)]
+    sdv -- "pages long lists" --> less[less]
 ```
 
 Runtime environments: Debian/Ubuntu laptops, **Termux** on Android, **Docker** containers. These drive three constraints that appear throughout the design: slow process start-up (so completion must not start Python), possibly no TTY (so every prompt needs a flag and a non-interactive default), and a flaky network (so the cloud must be optional and never block a download).
@@ -139,12 +139,15 @@ The rule is **dependencies point downwards**: `cli` knows `app`, `app` wires `do
 | `history/status_manager.py` | Record progress per video/playlist | `StatusManager` |
 | `history/query_manager.py` | Read-side queries, delete | `QueryManager` |
 | `ui/display.py`, `ui/pager.py`, `ui/colors.py` | Boxes, table, pager, ANSI helpers | `display_query.py`, `utils/pager.py` |
-| `ui/menus/` | The classic menus, now built on `App` (`sd menu`) | `menus/` |
+| `ui/menus/` | The classic menus, now built on `App` (`sdv menu`); the "Other Options" menu also lists the features' entries | `menus/` |
+| `cli/model.py`, `cli/args.py` | Command-description vocabulary; argument → object helpers (split out to keep features free of import cycles) | — |
+| `features/` | Optional, pluggable capabilities: `channel/` (`sdv season`, `sdv channel`, NFO files) and `prepare/` (`sdv prepare`) — see [SYSTEM_DESIGN_FEATURES.md](SYSTEM_DESIGN_FEATURES.md) | `channel_download.py`, `nfo_writer.py`, `utils/series_utils.py` (merged branch) and the standalone `yt_prepare` |
+| `downloads/ranges.py` | The playlist range prompt shared by `sdv playlist`, `sdv series` and `sdv season` | duplicated prompts |
 | `utils/*` | URL validation, quality presets, saved folders | `utils/*` |
 
 ### 3.3 Composition and dependency injection
 
-`App` is the only place that knows how the pieces fit together. Every service receives its collaborators through its constructor (`DownloadCore(status)`, `SingleDownloader(core, resolver, queries, display, prompter)`, …), so tests substitute fakes without monkey-patching globals. Services are `cached_property`s: `sd history list` never constructs a downloader, and `sd doctor` / `sd completion` don't even import yt-dlp.
+`App` is the only place that knows how the pieces fit together. Every service receives its collaborators through its constructor (`DownloadCore(status)`, `SingleDownloader(core, resolver, queries, display, prompter)`, …), so tests substitute fakes without monkey-patching globals. Services are `cached_property`s: `sdv history list` never constructs a downloader, and `sdv doctor` / `sdv completion` don't even import yt-dlp.
 
 ### 3.4 Value objects
 
@@ -162,11 +165,11 @@ Data that travels between layers is a small frozen dataclass instead of loose ar
 ### 4.1 Grammar
 
 ```text
-sd <command> [options] [URL]
-sd history <list|redo|rm|sync|export> [options] [ID|FILE]
+sdv <command> [options] [URL]
+sdv history <list|redo|rm|sync|export> [options] [ID|FILE]
 ```
 
-Commands: `sd get`, `sd formats`, `sd subs`, `sd playlist`, `sd series`, `sd batch`, `sd history`, `sd menu`, `sd doctor`, `sd setup`, `sd completion`, plus a hidden `sd __complete` used by the completion scripts.
+Core commands: `sdv get`, `sdv formats`, `sdv subs`, `sdv playlist`, `sdv series`, `sdv batch`, `sdv history`, `sdv menu`, `sdv doctor`, `sdv setup`, `sdv completion`, plus a hidden `sdv __complete` used by the completion scripts. Features add their own: `sdv season`, `sdv channel` and `sdv prepare` (spec: `COMMANDS = CORE_COMMANDS + feature_commands()`).
 
 The URL is a **trailing, optional positional**. This is what makes the requested workflow natural: you type the command, pick options (with Tab), press Enter, and *then* the tool asks for the URL.
 
@@ -197,7 +200,7 @@ flowchart TD
 
 `Prompter(interactive=False)` is the single switch; no other code checks `isatty()`. Consequences: scripts, cron and Docker never hang on a question, and tests drive prompts with a scripted `input_fn`.
 
-The numbered selection boxes were replaced by prompts such as `Quality [720p]:` with Tab completion and unique-prefix matching (`au` → `audio`). The numbered menus survive only as `sd menu`, for navigation.
+The numbered selection boxes were replaced by prompts such as `Quality [720p]:` with Tab completion and unique-prefix matching (`au` → `audio`). The numbered menus survive only as `sdv menu`, for navigation.
 
 ### 4.4 Exit codes and error handling
 
@@ -208,7 +211,7 @@ The numbered selection boxes were replaced by prompts such as `Quality [720p]:` 
 | 2 | Command-line syntax error (argparse) |
 | 130 | Interrupted (Ctrl+C) or input closed |
 
-Expected problems are `ScriptDownloaderError`s: printed as `❌ message`, no traceback. Anything else prints a one-line message and the hint to re-run with `--debug` / `SD_DEBUG=1`.
+Expected problems are `ScriptDownloaderError`s: printed as `❌ message`, no traceback. Anything else prints a one-line message and the hint to re-run with `--debug` / `SDV_DEBUG=1`.
 
 ## 5. Tab completion design
 
@@ -222,7 +225,7 @@ Expected problems are `ScriptDownloaderError`s: printed as `❌ message`, no tra
 
 ### 5.2 Static scripts, generated from the spec
 
-`sd completion bash|zsh|fish` prints a script that contains the whole command tree as `case` tables. At Tab time the script only walks `COMP_WORDS` in shell code.
+`sdv completion bash|zsh|fish` prints a script that contains the whole command tree as `case` tables. At Tab time the script only walks `COMP_WORDS` in shell code.
 
 Bash algorithm:
 
@@ -246,21 +249,21 @@ Value kinds (`choice`, `dir`, `location`, `file`, `id`, `text`, …) are declare
 
 **Descriptions in Bash.** Bash has no native description support, so when several candidates remain each is padded and suffixed with `-- description` (the technique used by Cobra). With a single candidate the description is dropped, so what gets inserted is always clean. Descriptions are truncated to `$COLUMNS`, and sets larger than 40 items (directory listings) are not decorated, to avoid a subshell per item.
 
-**Dynamic values.** Saved folders are read straight from `locations.txt` in shell code (path embedded at generation time). History IDs call `sd __complete ids`, which reads the local JSON only — the sole case where Python starts, and only when the user asks for an ID.
+**Dynamic values.** Saved folders are read straight from `locations.txt` in shell code (path embedded at generation time). History IDs call `sdv __complete ids`, which reads the local JSON only — the sole case where Python starts, and only when the user asks for an ID.
 
 ### 5.3 Staleness detection
 
-Every script starts with `# sd-completion-spec: <12-hex hash>`, a hash of the command definitions. `sd doctor` compares it with the current hash and reports **installed but out of date**; `sd doctor --fix` or `sd completion install` regenerates it.
+Every script starts with `# sdv-completion-spec: <12-hex hash>`, a hash of the command definitions. `sdv doctor` compares it with the current hash and reports **installed but out of date**; `sdv doctor --fix` or `sdv completion install` regenerates it.
 
 ### 5.4 Installation per shell
 
 | Shell | Script | Activation |
 |---|---|---|
-| Bash | `~/.local/share/bash-completion/completions/sd` | `~/.bashrc` block that sources it. Self-contained: needs no `bash-completion` package (and is also picked up lazily if that package exists). |
-| Zsh | `~/.zfunc/_sd` | `~/.zshrc` block: `fpath+=~/.zfunc`, then `compdef` if `compinit` already ran, else `compinit` |
-| Fish | `~/.config/fish/completions/sd.fish` | Auto-loaded by Fish; nothing to edit |
+| Bash | `~/.local/share/bash-completion/completions/sdv` | `~/.bashrc` block that sources it. Self-contained: needs no `bash-completion` package (and is also picked up lazily if that package exists). |
+| Zsh | `~/.zfunc/_sdv` | `~/.zshrc` block: `fpath+=~/.zfunc`, then `compdef` if `compinit` already ran, else `compinit` |
+| Fish | `~/.config/fish/completions/sdv.fish` | Auto-loaded by Fish; nothing to edit |
 
-Startup-file edits are wrapped in `# >>> sd (name) >>>` / `# <<< sd (name) <<<` markers, so they are **idempotent** (re-running replaces the block) and **reversible** (`sd setup --uninstall` removes exactly those lines). The user can opt out with `--no-modify-rc` and use `source <(sd completion bash)` instead.
+Startup-file edits are wrapped in `# >>> sdv (name) >>>` / `# <<< sdv (name) <<<` markers, so they are **idempotent** (re-running replaces the block) and **reversible** (`sdv setup --uninstall` removes exactly those lines). The user can opt out with `--no-modify-rc` and use `source <(sdv completion bash)` instead.
 
 ## 6. Install, setup and doctor
 
@@ -270,23 +273,23 @@ Startup-file edits are wrapped in `# >>> sd (name) >>>` / `# <<< sd (name) <<<` 
 flowchart LR
     i["./install.sh"] --> venv["python -m venv .venv"]
     venv --> pip["pip install -e ."]
-    pip --> setup["sd setup"]
-    setup --> link["symlink ~/.local/bin/sd<br/>(Termux: $PREFIX/bin)"]
+    pip --> setup["sdv setup"]
+    setup --> link["symlink ~/.local/bin/sdv<br/>(Termux: $PREFIX/bin)"]
     setup --> path["PATH block in rc file<br/>(only if not already on PATH)"]
     setup --> comp["completion script + rc block"]
-    comp --> doc["sd doctor --offline"]
+    comp --> doc["sdv doctor --offline"]
 ```
 
 Design points:
 
 - **Editable install.** The user edits the source and wants changes live.
-- **The Python code does the setup**, not Bash (`sd setup`). It is testable with a temporary `$HOME`, shared by `install.sh`, the manual route and `sd doctor --fix`, and avoids two implementations of "edit an rc file".
-- **Never clobber**: if `~/.local/bin/sd` exists and is a real file, the link step stops with a message instead of replacing it.
+- **The Python code does the setup**, not Bash (`sdv setup`). It is testable with a temporary `$HOME`, shared by `install.sh`, the manual route and `sdv doctor --fix`, and avoids two implementations of "edit an rc file".
+- **Never clobber**: if `~/.local/bin/sdv` exists and is a real file, the link step stops with a message instead of replacing it.
 - **Uninstall** removes the link, completion, rc blocks and the virtualenv — never `data/` or downloads.
 
 ### 6.2 Doctor
 
-`sd doctor` runs independent checks, each producing `ok | warn | fail` with a detail line and a hint:
+`sdv doctor` runs independent checks, each producing `ok | warn | fail` with a detail line and a hint:
 
 | Check | Fails when | Notes |
 |---|---|---|
@@ -298,14 +301,14 @@ Design points:
 | Download folder | exists but not writable | |
 | Credentials file | warns if group/world readable | **fixable** (`chmod 600`) |
 | Supabase | key rejected / table missing / unreachable | live request; classifies 401/403, 404, network error; skipped with `--offline` |
-| `sd` on PATH | warning | |
+| `sdv` on PATH | warning | |
 | Completion | warns if missing, stale or not loaded by the rc file | **fixable** (regenerate) |
 
 Doctor is intentionally the *lightest* command: `cli/main.py` imports it on demand, before any heavy module, so a broken dependency can't prevent the diagnosis. Warnings never change the exit status; only failures do.
 
 ## 7. Key flows
 
-### 7.1 `sd get`
+### 7.1 `sdv get`
 
 ```mermaid
 sequenceDiagram
@@ -317,7 +320,7 @@ sequenceDiagram
     participant Y as yt-dlp
     participant R as HistoryRepository
 
-    U->>H: sd get -q 720p
+    U->>H: sdv get -q 720p
     H->>A: begin_session()
     A->>R: sync_with_cloud()
     H->>S: download(url=None, prefs)
@@ -352,7 +355,7 @@ Notes: the metadata extracted by the probe is **reused** by the download (`proce
 | Any other yt-dlp or unexpected error | `error` |
 | Ctrl+C | `cancelled` (batch stops, remaining URLs stay queued) |
 
-Read-only jobs (`sd formats`) have `track_history=False` and never write to the history.
+Read-only jobs (`sdv formats`) have `track_history=False` and never write to the history.
 
 ### 7.3 Status state machine (per video)
 
@@ -366,8 +369,8 @@ stateDiagram-v2
     [*] --> error: failed before any progress
     [*] --> skipped_private
     [*] --> skipped_unavailable
-    error --> downloading: sd history redo / retry
-    cancelled --> downloading: sd history redo / retry
+    error --> downloading: sdv history redo / retry
+    cancelled --> downloading: sdv history redo / retry
     finished --> [*]
 ```
 
@@ -458,7 +461,7 @@ flowchart LR
 |---|---|
 | No Supabase credentials | One notice per run; local history only |
 | Supabase unreachable / 5xx | Message; local write succeeds; syncs next run; pushes back off for 30 s |
-| Supabase 401/403/404 | Same as above at runtime; `sd doctor` names the cause (bad key, missing table) |
+| Supabase 401/403/404 | Same as above at runtime; `sdv doctor` names the cause (bad key, missing table) |
 | Local history corrupt | Moved aside with timestamp, run continues with an empty list, warning printed |
 | Disk write error | Message; download continues |
 | Probe fails (extractor error) | Warning; download proceeds without duplicate check |
@@ -467,13 +470,13 @@ flowchart LR
 | Missing value, non-interactive | `InputError` naming what is required, exit 1 |
 | Ctrl+C during a download | Recorded as `cancelled`; batch stops with the rest of the queue intact |
 | Ctrl+C at a prompt / EOF | Exit 130, nothing consumed |
-| ffmpeg missing | Warning at start, pointing to install commands and `sd doctor` |
+| ffmpeg missing | Warning at start, pointing to install commands and `sdv doctor` |
 | Terminal without `readline` | Prompts work, without Tab completion |
 | Not a TTY / `NO_COLOR` | No colours, no pager |
 
 ## 11. Security
 
-- **Credentials** live in `~/.env_sdv`, outside the project (can't be committed by accident); `.gitignore` also excludes `.env*` and `data/`. `sd doctor` warns when the file is readable by other users and `--fix` applies `chmod 600`.
+- **Credentials** live in `~/.env_sdv`, outside the project (can't be committed by accident); `.gitignore` also excludes `.env*` and `data/`. `sdv doctor` warns when the file is readable by other users and `--fix` applies `chmod 600`.
 - The Supabase **anon** key is used. The table has no Row Level Security (as in the setup guide): anyone holding the URL + anon key can read and write it. This is acceptable for a personal tool but is stated in the setup guide; do not share the file. Enabling RLS requires adding policies that match how the tool authenticates.
 - **No `shell=True`**; the only subprocess is `less` with a fixed argument list. Output templates built from remote data (titles, uploader, folder names) have `%` escaped so they cannot inject yt-dlp template fields.
 - **Shell startup files** are only modified inside marked blocks, with opt-out flags, and the change is reversible.
@@ -507,7 +510,7 @@ Fixes to evident bugs in v1:
 |---|---|---|
 | 1 | **Playlists were never placed in a `<playlist title>` folder.** The code did `outtmpl.replace('/%(title)s.%(ext)s', …)`, but the default template had since changed to `%(title,uploader)s _ %(id)s.%(ext)s`, so the replace silently matched nothing. | Playlists really go into `<folder>/<playlist title>/`. (Existing playlist files that were saved flat are untouched.) |
 | 2 | An `ExtractorError` for a private/unavailable video set `skipped_*` and then **unconditionally overwrote it with `error`**. | Single classification function; `skipped_*` is kept. |
-| 3 | `sd formats` (list formats) went through the download path, so a failure created a **phantom `error` entry** in the history. | Read-only jobs never touch the history. |
+| 3 | `sdv formats` (list formats) went through the download path, so a failure created a **phantom `error` entry** in the history. | Read-only jobs never touch the history. |
 | 4 | Error/cancel updates reset `percent_str` to `0%` and `format_id`/`video_title` to `None`, **erasing known data**. | `None` means "keep"; only provided fields change. |
 | 5 | Saved folders typed as `~/x` were stored literally, and relative ones were interpreted against the wrong base. | Paths are normalised (`~` expanded, relative → under `~/Downloads`) and stored absolute. |
 | 6 | Status boxes had a right border one column short in three of four variants. | One renderer; borders align (tested). |
@@ -515,23 +518,23 @@ Fixes to evident bugs in v1:
 | 8 | `history` file was written non-atomically; an unreadable file was treated as empty and then overwritten on the next write. | Atomic write; unreadable file quarantined. |
 | 9 | Ctrl+C in a batch skipped to the **next** URL, after already removing the interrupted one from the queue. | Ctrl+C stops the batch; remaining URLs stay queued. Choices are resolved before the first URL is consumed. |
 | 10 | Every progress tick on a bad connection waited for a network timeout and printed an error. | 30 s back-off after a failed push. |
-| 11 | "Download by ID" on a playlist entry ran with `url=None`. | Clear message pointing to `sd playlist <url>`. |
+| 11 | "Download by ID" on a playlist entry ran with `url=None`. | Clear message pointing to `sdv playlist <url>`. |
 | 12 | `%` in a folder or series name broke yt-dlp's output template. | Escaped. |
 
 Intentional product changes:
 
 | Change | Reason |
 |---|---|
-| Numbered menu → commands + flags + Tab completion; menu kept as `sd menu` | The request (G2) |
+| Numbered menu → commands + flags + Tab completion; menu kept as `sdv menu` | The request (G2) |
 | Saved-locations list drops the **oldest** entry past 12 | v1 cleared the whole list ("Resetting…") |
 | `--force`, `--thumbnail`, `--mobile-ua`, `--user-agent` work on single, playlist and batch | Options were tied to specific menu entries |
 | Cloud sync is skipped for commands that don't use history (`formats`, `subs`) and by `--offline` | Avoid up-to-4 s blocking on a slow connection |
-| `.install_state.json` first-run dependency marker removed | Dependencies are installed by pip; `sd doctor` replaces the check |
-| `migrate_history.py` (referenced by the old setup guide, absent from the archive) is not needed | `sd history sync` merges and uploads local-only entries |
+| `.install_state.json` first-run dependency marker removed | Dependencies are installed by pip; `sdv doctor` replaces the check |
+| `migrate_history.py` (referenced by the old setup guide, absent from the archive) is not needed | `sdv history sync` merges and uploads local-only entries |
 
 ### 12.3 What was deliberately *not* changed
 
-- Names of the main concepts (`StatusManager`, `QueryManager`, `DisplayQuery`, `FormatsManager`, `LocationsManager`, `DownloadCore`, …) and the classic menus (`sd menu`).
+- Names of the main concepts (`StatusManager`, `QueryManager`, `DisplayQuery`, `FormatsManager`, `LocationsManager`, `DownloadCore`, …) and the classic menus (`sdv menu`).
 - The JSON history format and the Supabase schema.
 - yt-dlp options (format selectors, title clean-up rules, Jellyfin naming, thumbnail post-processors).
 - The "consume the queue file" semantics of batch mode.
@@ -552,14 +555,14 @@ Intentional product changes:
 
 The suite needs no network and no yt-dlp (small stand-ins are injected when the packages are absent).
 
-**What the automated tests do not cover:** real downloads against real sites, real Supabase, and the Zsh/Fish completion scripts (they are generated from the same data as the Bash one, but are not executed in CI). Those are covered by `sd doctor` at runtime and manual use.
+**What the automated tests do not cover:** real downloads against real sites, real Supabase, and the Zsh/Fish completion scripts (they are generated from the same data as the Bash one, but are not executed in CI). Those are covered by `sdv doctor` at runtime and manual use.
 
 ## 14. Known limitations and future work
 
 | # | Limitation | Impact | Possible direction |
 |---|---|---|---|
 | 1 | **IDs are sequential** (`max+1`). Two devices creating entries while offline can produce the same id; on merge the cloud copy wins. | Rare loss of one local entry (the `.bak` keeps it) | Use UUIDs, or key rows by URL/video id; needs a schema migration |
-| 2 | The read-modify-write of the history file is not atomic across **processes**: the lock covers each write, not the read before it. Two `sd` processes updating at the same instant can overwrite one another's change. | Rare; only with parallel downloads in separate terminals | Hold the lock for the whole update, or move to SQLite |
+| 2 | The read-modify-write of the history file is not atomic across **processes**: the lock covers each write, not the read before it. Two `sdv` processes updating at the same instant can overwrite one another's change. | Rare; only with parallel downloads in separate terminals | Hold the lock for the whole update, or move to SQLite |
 | 3 | The whole JSON file is rewritten on every progress tick. | Fine for thousands of entries; wasteful for very large histories | Debounce local writes of `downloading` ticks like the cloud pushes |
 | 4 | The "file already exists" check predicts the name from the *raw* title, but a post-processor cleans the title before the file is written. | The check can miss a collision | Apply the same cleaning in Python before predicting |
 | 5 | Batch mode removes a URL from the queue *before* downloading it. | A hard crash mid-download loses that line (history still has the entry if a progress event arrived) | Move to a `failed_urls.txt` / pop-on-success model |
@@ -568,22 +571,24 @@ The suite needs no network and no yt-dlp (small stand-ins are injected when the 
 | 8 | Zsh/Fish scripts are not executed by tests. | Possible shell-specific quirks | Add CI jobs with those shells installed |
 | 9 | No Windows support. | — | Would need a PowerShell completer and installer |
 | 10 | Supabase table has no RLS. | See [Security](#11-security) | Policies + a per-user auth flow |
-| 11 | `sd doctor` can't verify a download end-to-end (needs a real URL). | — | Optional `--probe URL` that runs an extract-only check |
+| 11 | `sdv doctor` can't verify a download end-to-end (needs a real URL). | — | Optional `--probe URL` that runs an extract-only check |
 
 ## 15. Decision log
 
 | Decision | Alternatives | Why |
 |---|---|---|
 | Declarative command spec driving parser + completion | Hand-written argparse plus separate completion scripts; `argcomplete` | One source of truth; no runtime dependency; static scripts are fast. `argcomplete` would start Python on every Tab and add a dependency. |
-| Static completion scripts | Dynamic (`sd __complete …` on every Tab) | Start-up cost on Termux; only IDs need dynamic data |
+| Static completion scripts | Dynamic (`sdv __complete …` on every Tab) | Start-up cost on Termux; only IDs need dynamic data |
 | Description decoration with `-- text` in Bash | Plain candidates | The request asked for described options; this is the standard workaround for Bash |
 | Spec fingerprint stamped in the script | Version number | Changes exactly when completion-relevant data changes; no manual bumping |
 | Flag → prompt → default | Always prompt (v1) / never prompt | Keeps v1's guided behaviour, enables scripting |
-| Keep menus as `sd menu` | Remove | G6 (no radical change); cheap now that menus sit on the same services |
-| Package + editable install | Flat scripts run from the project folder | Needed for a real `sd` command; flat top-level modules named `config`/`utils` are collision-prone. `main_sd.py` stays as a shim. |
-| `sd setup` in Python, `install.sh` thin | All in Bash | Testable, reusable by doctor, one implementation of rc-file editing |
+| Keep menus as `sdv menu` | Remove | G6 (no radical change); cheap now that menus sit on the same services |
+| Package + editable install | Flat scripts run from the project folder | Needed for a real `sdv` command; flat top-level modules named `config`/`utils` are collision-prone. `main_sd.py` stays as a shim. |
+| `sdv setup` in Python, `install.sh` thin | All in Bash | Testable, reusable by doctor, one implementation of rc-file editing |
 | Marked blocks in rc files | Append lines | Idempotent and reversible |
 | Keep JSON history + Supabase `payload` | New relational schema | G4/G6: zero-migration for existing data |
 | Local write always, cloud best-effort | Cloud-only | Offline and Termux use, resilience |
 | `requests` over `supabase-py` | SDK | Four REST calls; avoids a heavy dependency that v1's setup guide had already moved away from |
 | Throttle + back-off in the client/manager | Retry queue | Simplest thing that keeps downloads fast; final states are always retried on next sync |
+| Features as data objects in a registry (`FEATURES`) | Auto-discovery; hard-coding commands in the core | Adding/removing a capability is one package + one line; details in [SYSTEM_DESIGN_FEATURES.md](SYSTEM_DESIGN_FEATURES.md) |
+| Command renamed `sd` → `sdv` | Keep `sd` | `sd` is also a popular find-and-replace tool; `sdv` matches `~/.env_sdv` and the project's own abbreviation |

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Mapping, Optional
 
-DATA_DIR_ENV_VAR = "SD_DATA_DIR"
+DATA_DIR_ENV_VAR = "SDV_DATA_DIR"
 ENV_FILE_NAME = ".env_sdv"
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -22,7 +22,7 @@ def default_data_dir(environ: Mapping[str, str]) -> Path:
     """Where history, saved locations and the pending-URL queue live.
 
     Resolution order:
-    1. ``$SD_DATA_DIR`` when set.
+    1. ``$SDV_DATA_DIR`` when set.
     2. ``<checkout>/data`` when running from a source checkout (this is where
        the original script kept its data, so existing history keeps working).
     3. ``$XDG_DATA_HOME/scriptdownloader`` (default ``~/.local/share/...``).

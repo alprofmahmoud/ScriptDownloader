@@ -1,7 +1,7 @@
 """Composition root: builds the services and wires them together.
 
 Everything is created lazily (``cached_property``) so a command only pays for
-what it uses — e.g. ``sd history list`` never loads the downloader.
+what it uses — e.g. ``sdv history list`` never loads the downloader.
 """
 
 from __future__ import annotations
@@ -125,6 +125,6 @@ class App:
         print(
             "⚠️  ffmpeg was not found on this system. Downloads that merge separate "
             "video/audio streams will fail. Install it (Termux: pkg install ffmpeg, "
-            "Debian: apt install ffmpeg) or run `sd doctor`."
+            "Debian: apt install ffmpeg) or run `sdv doctor`."
         )
         return False
